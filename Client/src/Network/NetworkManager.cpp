@@ -362,6 +362,8 @@ namespace Kimgane::Client
                 {
                 case ItemId::HpPotion:
                 case ItemId::Chip:
+                case ItemId::BarrierChip:
+                case ItemId::DetectionPulseChip:
                 case ItemId::Armor:
                     break;
 

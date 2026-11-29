@@ -23,6 +23,8 @@ public:
         {
         case ItemId::HpPotion:
         case ItemId::Chip:
+        case ItemId::BarrierChip:
+        case ItemId::DetectionPulseChip:
         case ItemId::Armor:
         case ItemId::PuriSyringe:
             break;
