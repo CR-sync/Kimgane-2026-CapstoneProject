@@ -9,6 +9,13 @@
 
 namespace Kimgane::Client
 {
+namespace
+{
+// 건물·돌 거리별 LOD 전환 스위치. false면 항상 LOD0(가장 정밀한 메쉬)으로 그림.
+// TODO: LOD를 완전히 뺄지 FPS를 비교해 보고 결정. 빼기로 하면 LOD1~3 로드와 UpdateLod를 삭제.
+constexpr bool ENVIRONMENT_LOD_ENABLED = false;
+} // namespace
+
 std::shared_ptr<LunarEnvironmentAssets> LunarEnvironmentAssets::Load(ID3D12Device& device)
 {
     auto result = std::make_shared<LunarEnvironmentAssets>();
@@ -52,17 +59,25 @@ void LunarEnvironment::Build(Scene& scene, const std::shared_ptr<LunarEnvironmen
 
 void LunarEnvironment::UpdateLod(const DirectX::XMFLOAT3& cameraPositionM)
 {
-    for (auto& entry : mEntries)
+    // 꺼져 있으면 아무것도 안 함 → Build에서 넣은 LOD0 메쉬를 그대로 씀
+    if constexpr (ENVIRONMENT_LOD_ENABLED)
     {
-        const auto& p = entry.object->GetTransform().GetPositionM();
-        const float dx = p.x - cameraPositionM.x, dy = p.y - cameraPositionM.y, dz = p.z - cameraPositionM.z;
-        const float distanceM = std::max(0.0F, std::sqrt(dx * dx + dy * dy + dz * dz) - entry.radiusM);
-        const auto next = Shared::World::SelectEnvironmentLod(distanceM, entry.lod);
-        if (next != entry.lod)
+        for (auto& entry : mEntries)
         {
-            entry.object->SetMesh(entry.meshes[next]);
-            entry.lod = next;
+            const auto& p = entry.object->GetTransform().GetPositionM();
+            const float dx = p.x - cameraPositionM.x, dy = p.y - cameraPositionM.y, dz = p.z - cameraPositionM.z;
+            const float distanceM = std::max(0.0F, std::sqrt(dx * dx + dy * dy + dz * dz) - entry.radiusM);
+            const auto next = Shared::World::SelectEnvironmentLod(distanceM, entry.lod);
+            if (next != entry.lod)
+            {
+                entry.object->SetMesh(entry.meshes[next]);
+                entry.lod = next;
+            }
         }
+    }
+    else
+    {
+        (void)cameraPositionM;
     }
 }
 } // namespace Kimgane::Client
