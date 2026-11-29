@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <array>
 #include <DirectXMath.h>
 #include <WinSock2.h>
 #include <queue>
@@ -62,6 +63,9 @@ namespace Kimgane::Client
         void SendStartPurification();
         void SendUsePuriSyringe();
         bool GetOpenItemBoxResult(S2C_OpenItemBoxResult& result);
+        // 서버가 확정한 장비·칩 상태 조회용임. 빈 슬롯은 None임
+        [[nodiscard]] const auto& GetEquipment() const noexcept { return mEquipment; }
+        [[nodiscard]] const auto& GetChips() const noexcept { return mChips; }
         [[nodiscard]] std::uint64_t GetItemQuantity(Kimgane::Shared::Items::ItemId itemId) const noexcept
         {
             const auto it = mInventory.find(itemId);
@@ -130,6 +134,8 @@ namespace Kimgane::Client
         std::unordered_map<Kimgane::Shared::Items::ItemId, std::uint64_t> mInventory;
         // 클라에서만 기억하는 획득 순서 (서버는 순서를 모름 → 재접속하면 초기화)
         std::vector<Kimgane::Shared::Items::ItemId> mItemAcquireOrder;
+        std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::EQUIPMENT_SLOT_COUNT> mEquipment{};
+        std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT> mChips{};
         std::queue<S2C_OpenItemBoxResult> mOpenItemBoxResults;
 
         int mReadCursor = 0;

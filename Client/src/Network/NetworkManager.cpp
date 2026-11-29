@@ -115,6 +115,8 @@ namespace Kimgane::Client
         mObjects.clear();
         mInventory.clear();
         mItemAcquireOrder.clear();
+        mEquipment = {};
+        mChips = {};
         mOpenItemBoxResults = {};
         mLocationUpdates = {};
         mRemovedPlayers = {};
@@ -325,6 +327,7 @@ namespace Kimgane::Client
         case S2C_ROTATE: expectedSize = sizeof(S2C_Rotate); break;
         case S2C_OPEN_ITEM_BOX_RESULT: expectedSize = sizeof(S2C_OpenItemBoxResult); break;
         case S2C_PURI_SYRING_RESULT: expectedSize = sizeof(S2C_PuriSyringResult); break;
+        case S2C_INVENTORY_STATE: expectedSize = sizeof(S2C_InventoryState); break;
         default: return;
         }
 
@@ -386,6 +389,38 @@ namespace Kimgane::Client
                       //<< " quantity=" << message.quantity << " serverTotal=" << message.totalQuantity
                       //<< " clientTotal=" << GetItemQuantity(message.itemId) << '\n';
             mOpenItemBoxResults.push(message);
+            break;
+        }
+        case S2C_INVENTORY_STATE:
+        {
+            const auto& message = *reinterpret_cast<const S2C_InventoryState*>(packet);
+            // 전체 상태이므로 기존 목록에 없는 항목도 제거함
+            // 남아 있는 아이템의 클라 획득 순서는 유지함
+            for (const auto itemId : mItemAcquireOrder)
+            {
+                bool found = false;
+                for (const auto& item : message.items)
+                {
+                    if (item.itemId == itemId && item.quantity > 0)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                    mInventory.erase(itemId);
+            }
+            std::erase_if(mItemAcquireOrder, [this](const auto itemId)
+            {
+                return mInventory.find(itemId) == mInventory.end();
+            });
+            // 서버의 총 보유량으로 덮어씀. 새 항목은 패킷 순서대로 추가됨
+            for (const auto& item : message.items)
+                SetItemQuantity(item.itemId, item.quantity);
+            for (std::size_t i = 0; i < mEquipment.size(); ++i)
+                mEquipment[i] = message.equipment[i];
+            for (std::size_t i = 0; i < mChips.size(); ++i)
+                mChips[i] = message.chips[i];
             break;
         }
         case S2C_PURI_SYRING_RESULT:
