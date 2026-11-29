@@ -62,7 +62,7 @@ void EquipmentWindowUi::Queue(Dx12Renderer& renderer, const UiPointerState& poin
     }
 
     const UiPanelLayout layout =
-        BuildLayout(static_cast<float>(renderer.GetWidthPx()), static_cast<float>(renderer.GetHeightPx()));
+        BuildLayout(renderer.GetUiWidthPx(), renderer.GetUiHeightPx());
     renderer.QueueUiImage(EQUIP_PANEL_PATH,
                           layout.ToScreen({0.0F, 0.0F, EQUIP_PANEL_SOURCE_WIDTH_PX, EQUIP_PANEL_SOURCE_HEIGHT_PX}));
     renderer.QueueUiText(EQUIP_TITLE_TEXT, layout.ToScreen(EQUIP_TITLE_RECT), TEXT_COLOR,

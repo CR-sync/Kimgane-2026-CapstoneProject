@@ -96,7 +96,7 @@ void ChipWindowUi::Queue(Dx12Renderer& renderer, const UiPointerState& pointer,
     }
 
     const UiPanelLayout layout =
-        BuildLayout(static_cast<float>(renderer.GetWidthPx()), static_cast<float>(renderer.GetHeightPx()));
+        BuildLayout(renderer.GetUiWidthPx(), renderer.GetUiHeightPx());
     renderer.QueueUiImage(CHIP_PANEL_PATH,
                           layout.ToScreen({0.0F, 0.0F, CHIP_PANEL_SOURCE_WIDTH_PX, CHIP_PANEL_SOURCE_HEIGHT_PX}));
     renderer.QueueUiText(CHIP_TITLE_TEXT, layout.ToScreen(CHIP_TITLE_RECT), TEXT_COLOR,

@@ -155,7 +155,7 @@ void InventoryUi::Queue(Dx12Renderer& renderer, const InventoryUiState& state) c
     }
 
     const UiPanelLayout layout =
-        BuildLayout(static_cast<float>(renderer.GetWidthPx()), static_cast<float>(renderer.GetHeightPx()));
+        BuildLayout(renderer.GetUiWidthPx(), renderer.GetUiHeightPx());
     renderer.QueueUiImage(InventoryUiSettings::PANEL_PATH,
                           layout.ToScreen({0.0F, 0.0F, InventoryUiSettings::PANEL_SOURCE_WIDTH_PX,
                                            InventoryUiSettings::PANEL_SOURCE_HEIGHT_PX}));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameClock.h"
+#include "WindowSettings.h"
 #include "../Input/InputManager.h"
 #include "../Network/NetworkManager.h"
 #include "../Rendering/Dx12Renderer.h"
@@ -85,6 +86,10 @@ private:
     static LRESULT CALLBACK WindowProc(HWND windowHandle, UINT message, WPARAM wParam, LPARAM lParam);
 
     HWND mWindowHandle = nullptr;
+    // 실제 창 안쪽 크기(물리 픽셀)와 UI 배율. InitializeWindow에서 화면 배율로 정함.
+    UINT mClientWidthPx = WindowSettings::DEFAULT_CLIENT_WIDTH_PX;
+    UINT mClientHeightPx = WindowSettings::DEFAULT_CLIENT_HEIGHT_PX;
+    float mUiScale = 1.0F;
     GameClock mGameClock;
     InputManager mInputManager;
     NetworkManager mNetwork;
