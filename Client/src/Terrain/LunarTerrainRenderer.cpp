@@ -80,7 +80,7 @@ void LunarTerrainRenderer::Render(ID3D12GraphicsCommandList& commandList, const 
         const float dy = std::max(std::abs(cameraM.y - c.y) - e.y, 0.0F);
         const float dz = std::max(std::abs(cameraM.z - c.z) - e.z, 0.0F);
         const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-        chunk.lod = SelectTerrainLod(distance, chunk.lod);
+        chunk.lod = LunarRenderSettings::TERRAIN_LOD_ENABLED ? SelectTerrainLod(distance, chunk.lod) : 0U;
         constants.surface = {0, 0.95F, 0, 0};
         commandList.SetGraphicsRoot32BitConstants(RenderRootParameter::OBJECT,
             RenderRootParameter::OBJECT_CONSTANTS_32BIT_COUNT, &constants, 0);
