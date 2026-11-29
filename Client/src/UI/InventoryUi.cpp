@@ -236,9 +236,9 @@ bool InventoryUi::IsActionButtonEnabled(const InventoryItemView* selectedItem) c
     switch (mSelectedTabIndex)
     {
     case EQUIPMENT_TAB_INDEX:
-        return GetItemEquipmentSlot(selectedItem->itemId) >= 0;
+        return InventoryUiSettings::GetItemEquipmentSlot(selectedItem->itemId) >= 0;
     case CHIP_TAB_INDEX:
-        return GetItemChipPowerCost(selectedItem->itemId) > 0;
+        return InventoryUiSettings::GetItemChipPowerCost(selectedItem->itemId) > 0;
     default:
         return false; // TODO: 조합 규칙이 정해지면 조합 창 연결
     }
@@ -293,7 +293,7 @@ void InventoryUi::QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layou
                          quantityFontSizePx, ALIGN_RIGHT, ALIGN_MIDDLE);
 
     // 칩은 장착 전력 줄을 하나 더
-    const int powerCost = GetItemChipPowerCost(item.itemId);
+    const int powerCost = InventoryUiSettings::GetItemChipPowerCost(item.itemId);
     if (powerCost > 0)
     {
         renderer.QueueUiText(POWER_COST_LABEL_TEXT, layout.ToScreen(POWER_COST_LABEL_RECT), SUB_TEXT_COLOR,
