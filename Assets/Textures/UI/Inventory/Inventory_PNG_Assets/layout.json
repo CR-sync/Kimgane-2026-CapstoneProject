@@ -1,0 +1,280 @@
+{
+  "format": "PNG RGBA, straight alpha",
+  "origin": "top-left",
+  "rectFormat": "x,y,width,height",
+  "panels": {
+    "inventory": {
+      "file": "Panels/inventory-main.png",
+      "size": [
+        1360,
+        808
+      ],
+      "title": [
+        64,
+        34,
+        520,
+        90
+      ],
+      "tabs": [
+        [
+          677,
+          52,
+          180,
+          64
+        ],
+        [
+          869,
+          52,
+          180,
+          64
+        ],
+        [
+          1061,
+          52,
+          180,
+          64
+        ]
+      ],
+      "detailIcon": [
+        60,
+        172,
+        238,
+        238
+      ],
+      "detailTitle": [
+        308,
+        194,
+        260,
+        60
+      ],
+      "quantityLabel": [
+        310,
+        284,
+        150,
+        40
+      ],
+      "quantityValue": [
+        480,
+        284,
+        88,
+        40
+      ],
+      "description": [
+        68,
+        448,
+        500,
+        152
+      ],
+      "actionButton": [
+        68,
+        656,
+        500,
+        72
+      ],
+      "bag": {
+        "origin": [
+          668,
+          172
+        ],
+        "columns": 4,
+        "rows": 4,
+        "slotSize": 134,
+        "step": [
+          152,
+          142
+        ]
+      }
+    },
+    "equipment": {
+      "file": "Panels/equipment-panel.png",
+      "size": [
+        808,
+        1360
+      ],
+      "title": [
+        54,
+        48,
+        670,
+        88
+      ],
+      "playerViewport": [
+        48,
+        204,
+        360,
+        960
+      ],
+      "rows": [
+        [
+          438,
+          204,
+          322,
+          220
+        ],
+        [
+          438,
+          450,
+          322,
+          220
+        ],
+        [
+          438,
+          694,
+          322,
+          220
+        ],
+        [
+          438,
+          938,
+          322,
+          220
+        ]
+      ],
+      "rowLabels": [
+        "머리",
+        "상체 갑옷",
+        "하체 갑옷",
+        "무기"
+      ],
+      "slotRects": [
+        [
+          625,
+          254,
+          120,
+          120
+        ],
+        [
+          625,
+          500,
+          120,
+          120
+        ],
+        [
+          625,
+          744,
+          120,
+          120
+        ],
+        [
+          625,
+          988,
+          120,
+          120
+        ]
+      ],
+      "buttonCancel": [
+        48,
+        1240,
+        340,
+        68
+      ],
+      "buttonEquip": [
+        420,
+        1240,
+        340,
+        68
+      ]
+    },
+    "chip": {
+      "file": "Panels/chip-panel.png",
+      "size": [
+        1024,
+        696
+      ],
+      "title": [
+        54,
+        38,
+        900,
+        68
+      ],
+      "itemName": [
+        60,
+        156,
+        500,
+        44
+      ],
+      "chipSlots": [
+        [
+          94,
+          232,
+          170,
+          170
+        ],
+        [
+          426,
+          232,
+          170,
+          170
+        ],
+        [
+          758,
+          232,
+          170,
+          170
+        ]
+      ],
+      "powerLabel": [
+        60,
+        470,
+        160,
+        38
+      ],
+      "powerValue": [
+        620,
+        470,
+        340,
+        38
+      ],
+      "powerTrack": [
+        60,
+        520,
+        900,
+        20
+      ],
+      "buttonCancel": [
+        522,
+        594,
+        190,
+        66
+      ],
+      "buttonEquip": [
+        734,
+        594,
+        230,
+        66
+      ]
+    }
+  },
+  "controls": {
+    "tabDefault": "Controls/tab-default.png",
+    "tabSelected": "Controls/tab-selected.png",
+    "buttonDefault": "Controls/button-default.png",
+    "buttonHighlight": "Controls/button-highlight.png",
+    "buttonPressed": "Controls/button-pressed.png",
+    "sizes": {
+      "tab": [
+        256,
+        88
+      ],
+      "button": [
+        512,
+        96
+      ]
+    }
+  },
+  "notes": [
+    "모든 좌표는 PNG 원본 크기 기준 예시입니다.",
+    "장비 부위와 조합 규칙은 미리보기에서 합의한 임시 구성입니다.",
+    "텍스트·아이템·3D 캐릭터·수량은 배경 위에 별도로 표시합니다.",
+    "장비창·칩 장착창 내부는 불투명 처리했습니다. 가로 인벤토리의 유리 부분은 반투명입니다."
+  ],
+  "gauges": {
+    "size": [
+      64,
+      20
+    ],
+    "empty": "Gauges/power-segment-empty.png",
+    "filled": "Gauges/power-segment-filled.png",
+    "projection": "Gauges/power-segment-projection.png",
+    "usage": "10개 세그먼트를 같은 간격으로 반복해 전력 게이지를 만듭니다."
+  }
+}
