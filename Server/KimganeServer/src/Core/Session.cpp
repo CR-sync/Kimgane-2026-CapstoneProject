@@ -137,6 +137,18 @@ void Session::SendInventoryState(const Player& player)
     DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
 }
 
+void Session::SendSetEquippedResult(const C2S_SetEquipped& request, Kimgane::Shared::Items::EquipStatus status)
+{
+    S2C_SetEquippedResult packet{};
+    packet.size = sizeof(packet);
+    packet.type = S2C_SET_EQUIPPED_RESULT;
+    packet.target = request.target;
+    packet.slotIndex = request.slotIndex;
+    packet.itemId = request.itemId;
+    packet.status = status;
+    DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
+}
+
 void Session::SendPuriSyringeResult(const Player& player)
 {
     S2C_PuriSyringResult packet{};

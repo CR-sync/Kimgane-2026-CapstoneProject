@@ -48,6 +48,31 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
         HandleShoot(server, session, *player, packet);
         break;
 
+    case C2S_SET_EQUIPPED:
+        if (packet[0] == sizeof(C2S_SetEquipped) && session->IsConnected())
+        {
+            const auto& request = *reinterpret_cast<const C2S_SetEquipped*>(packet);
+            auto& inventory = player->GetInventory();
+            using Status = Kimgane::Shared::Items::EquipStatus;
+            Status status = Status::InvalidSlot;
+            // 요청의 플레이어 ID 대신 실제 접속 세션의 인벤토리 사용함
+            switch (request.target)
+            {
+            case EquipTarget::Equipment:
+                status = inventory.TrySetEquipment(
+                    static_cast<Inventory::EquipmentSlot>(request.slotIndex), request.itemId);
+                break;
+            case EquipTarget::Chip:
+                status = inventory.TrySetChip(request.slotIndex, request.itemId);
+                break;
+            }
+            session->SendSetEquippedResult(request, status);
+            // 성공 시 클라가 확정 상태로 UI를 갱신하도록 전체 상태 전달함
+            if (status == Status::Success)
+                session->SendInventoryState(*player);
+        }
+        break;
+
     case C2S_START_PURIFICATION:
         if (packet[0] == sizeof(C2S_StartPurification) && session->IsConnected())
             server.StartPurification(*player);
