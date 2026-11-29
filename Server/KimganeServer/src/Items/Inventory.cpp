@@ -56,44 +56,56 @@ const std::map<Inventory::ItemId, Inventory::Quantity>& Inventory::GetItems() co
 
 bool Inventory::SetEquipment(EquipmentSlot slot, ItemId itemId)
 {
-    // None이나 범위 밖의 장비 부위가 들어오면 배열 접근 전에 거절함
-    const auto index = static_cast<std::size_t>(slot);
-    if (index >= mEquipment.size())
-        return false;
-    // 해제 요청은 부위만 확인함. 장착 요청은 아이템 부위와 보유 여부도 확인함
-    if (itemId != ItemId::None &&
-        (Kimgane::Shared::Items::GetItemEquipmentSlot(itemId) != slot || GetQuantity(itemId) == 0))
-        return false;
-
-    // 교체해도 총 보유 수량은 그대로 유지함
-    mEquipment[index] = itemId;
-    return true;
+    return TrySetEquipment(slot, itemId) == Kimgane::Shared::Items::EquipStatus::Success;
 }
 
 bool Inventory::SetChip(std::size_t slotIndex, ItemId itemId)
 {
-    using Kimgane::Shared::Items::GetItemChipPowerCost;
+    return TrySetChip(slotIndex, itemId) == Kimgane::Shared::Items::EquipStatus::Success;
+}
+
+Kimgane::Shared::Items::EquipStatus Inventory::TrySetEquipment(EquipmentSlot slot, ItemId itemId)
+{
+    using namespace Kimgane::Shared::Items;
+    const auto index = static_cast<std::size_t>(slot);
+    if (index >= mEquipment.size())
+        return EquipStatus::InvalidSlot;
+    if (itemId != ItemId::None)
+    {
+        if (GetItemEquipmentSlot(itemId) != slot)
+            return EquipStatus::InvalidItem;
+        if (GetQuantity(itemId) == 0)
+            return EquipStatus::NotOwned;
+    }
+    // 검증 성공 후 슬롯만 갱신함. 총 보유 수량은 유지함
+    mEquipment[index] = itemId;
+    return EquipStatus::Success;
+}
+
+Kimgane::Shared::Items::EquipStatus Inventory::TrySetChip(std::size_t slotIndex, ItemId itemId)
+{
+    using namespace Kimgane::Shared::Items;
     if (slotIndex >= mChips.size())
-        return false;
+        return EquipStatus::InvalidSlot;
     const ItemId previous = mChips[slotIndex];
-    // 같은 슬롯에 같은 칩을 다시 요청하면 기존 상태로 성공 처리함
     if (previous == itemId)
-        return true;
+        return EquipStatus::Success;
     if (itemId != ItemId::None)
     {
         const int cost = GetItemChipPowerCost(itemId);
-        // 칩 종류인지 확인하고, 다른 슬롯에 장착한 개수를 제외한 여분이 있는지 확인함
-        if (cost <= 0 || GetQuantity(itemId) <= GetEquippedQuantity(itemId))
-            return false;
-
-        // 교체할 슬롯의 기존 전력을 제외한 뒤 새 칩 전력 합산함
+        if (cost <= 0)
+            return EquipStatus::InvalidItem;
+        if (GetQuantity(itemId) == 0)
+            return EquipStatus::NotOwned;
+        if (GetQuantity(itemId) <= GetEquippedQuantity(itemId))
+            return EquipStatus::InsufficientQuantity;
+        // 교체할 기존 칩 전력을 제외하고 새 칩 전력 합산함
         const int power = GetUsedChipPower() - GetItemChipPowerCost(previous) + cost;
-        if (power > Kimgane::Shared::Items::CHIP_MAX_POWER)
-            return false;
+        if (power > CHIP_MAX_POWER)
+            return EquipStatus::PowerExceeded;
     }
-    // 모든 검증을 통과한 뒤 반영함. None이면 해당 슬롯만 비움
     mChips[slotIndex] = itemId;
-    return true;
+    return EquipStatus::Success;
 }
 
 const Inventory::EquipmentState& Inventory::GetEquipment() const noexcept

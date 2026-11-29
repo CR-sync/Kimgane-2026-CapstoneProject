@@ -30,6 +30,9 @@ public:
     [[nodiscard]] bool SetEquipment(EquipmentSlot slot, ItemId itemId);
     // 칩 슬롯 인덱스는 0~2임. None으로 해제 가능하며 수량과 전력 검증 후 반영함
     [[nodiscard]] bool SetChip(std::size_t slotIndex, ItemId itemId);
+    // 패킷 응답에 사용할 구체적인 실패 사유 반환함
+    [[nodiscard]] Kimgane::Shared::Items::EquipStatus TrySetEquipment(EquipmentSlot slot, ItemId itemId);
+    [[nodiscard]] Kimgane::Shared::Items::EquipStatus TrySetChip(std::size_t slotIndex, ItemId itemId);
     // 장비와 칩 장착 상태를 읽기 전용으로 반환함. 빈 슬롯은 None임
     [[nodiscard]] const EquipmentState& GetEquipment() const noexcept;
     [[nodiscard]] const ChipState& GetChips() const noexcept;
