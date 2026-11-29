@@ -492,6 +492,13 @@ Material에 metallic·roughness 값이 있지만 현재 셰이더는 roughness�
 
 화면에 고정되는 UI는 렌더러의 2D 요청 API(`QueueUiImage`, `QueueUiText`, `QueueUiFillRect`, `QueueUiStrokeRect`)로 그립니다. UI 클래스는 매 프레임 그릴 사각형·이미지·글자를 요청하고, 렌더러가 `EndFrame`에서 요청 순서대로 Direct2D로 그립니다. PNG는 WIC로 처음 그릴 때 한 번 읽어 경로별로 캐시합니다.
 
+**화면 배율(DPI)과 UI 좌표**
+
+- 앱은 시스템 DPI 인식으로 실행됩니다(`Main.cpp`). 창 안쪽 크기는 `1280x720 × 화면 배율`입니다. 예를 들어 150%면 1920x1080입니다. 작업 영역에 다 들어가지 않으면 16:9를 유지하며 줄입니다(`ClientApplication::InitializeWindow`).
+- 2D UI 좌표는 화면 배율과 관계없이 **100% 기준(1280x720)** 입니다. UI 코드는 `GetUiWidthPx()`·`GetUiHeightPx()`로 배치합니다. Direct2D 컨텍스트 DPI를 `96 × 배율`로 설정해서, D2D가 실제 픽셀로 늘려 선명하게 그립니다. 월드 위치를 화면에 투영하는 체력바·데미지 숫자·패널 글자와 조준점도 같은 UI 좌표를 씁니다.
+- `InputManager`는 커서 위치와 마우스 이동량을 배율로 나눠 UI 좌표로 돌려줍니다. 화면 배율이 달라도 클릭 위치와 카메라 감도가 같습니다.
+- 3D 렌더링(스왑체인·뷰포트)은 물리 픽셀(`GetWidthPx()`·`GetHeightPx()`)을 씁니다. 창 크기 변경에 맞춘 스왑체인 재생성이 없어서 모니터별 DPI는 쓰지 않습니다. 배율이 다른 모니터로 창을 옮기면 Windows가 화면을 늘려 보여 줍니다.
+
 | 타입 | 데이터 출처 | 하는 일 |
 | --- | --- | --- |
 | `PlayerHud` | `GameScene::BuildPlayerHudState()` | 왼쪽 아래 HP·변이·이동속도, 가운데 아래 퀵슬롯, F 상호작용 안내 |

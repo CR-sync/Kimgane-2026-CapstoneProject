@@ -67,7 +67,7 @@ void PlayerHud::Queue(Dx12Renderer& renderer, const PlayerHudState& state) const
     using namespace PlayerHudSettings;
 
     // 아래에서부터 한 줄씩 위로 쌓음
-    const float firstRowBottomPx = static_cast<float>(renderer.GetHeightPx()) - SCREEN_MARGIN_PX;
+    const float firstRowBottomPx = renderer.GetUiHeightPx() - SCREEN_MARGIN_PX;
     const float rowStepPx = STATUS_ROW_HEIGHT_PX + STATUS_ROW_GAP_PX;
     QueueHpRow(renderer, state, firstRowBottomPx);
     QueueMutationRow(renderer, state, firstRowBottomPx - rowStepPx);
@@ -129,8 +129,8 @@ void PlayerHud::QueueQuickSlots(Dx12Renderer& renderer, const PlayerHudState& st
 {
     using namespace PlayerHudSettings;
 
-    const float screenWidthPx = static_cast<float>(renderer.GetWidthPx());
-    const float screenHeightPx = static_cast<float>(renderer.GetHeightPx());
+    const float screenWidthPx = renderer.GetUiWidthPx();
+    const float screenHeightPx = renderer.GetUiHeightPx();
     const float totalWidthPx =
         QUICK_SLOT_SIZE_PX * QUICK_SLOT_COUNT + QUICK_SLOT_GAP_PX * static_cast<float>(QUICK_SLOT_COUNT - 1);
     const float startLeftPx = (screenWidthPx - totalWidthPx) * 0.5F;
@@ -185,8 +185,8 @@ void PlayerHud::QueueInteractionPrompt(Dx12Renderer& renderer, const PlayerHudSt
     }
 
     // 퀵슬롯 바로 위 가운데에 [배경 → 테두리 → 글자]
-    const float screenWidthPx = static_cast<float>(renderer.GetWidthPx());
-    const float quickSlotTopPx = static_cast<float>(renderer.GetHeightPx()) - SCREEN_MARGIN_PX - QUICK_SLOT_SIZE_PX;
+    const float screenWidthPx = renderer.GetUiWidthPx();
+    const float quickSlotTopPx = renderer.GetUiHeightPx() - SCREEN_MARGIN_PX - QUICK_SLOT_SIZE_PX;
     const float bottomPx = quickSlotTopPx - INTERACTION_PROMPT_GAP_ABOVE_QUICK_SLOT_PX;
     const float leftPx = (screenWidthPx - INTERACTION_PROMPT_WIDTH_PX) * 0.5F;
     const DirectX::XMFLOAT4 rectPx = {leftPx, bottomPx - INTERACTION_PROMPT_HEIGHT_PX,

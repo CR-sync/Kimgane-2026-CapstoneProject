@@ -17,6 +17,8 @@
 #include "../../Shared/Items/ItemBoxSettings.h"
 #include "../../Shared/World/TestMapCollision.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -49,10 +51,32 @@ void ClientApplication::InitializeWindow(HINSTANCE instance, int commandShow)
         throw std::runtime_error("창 클래스 등록에 실패했습니다.");
     }
 
-    RECT windowRect = {0,
-                       0,
-                       static_cast<LONG>(WindowSettings::DEFAULT_CLIENT_WIDTH_PX),
-                       static_cast<LONG>(WindowSettings::DEFAULT_CLIENT_HEIGHT_PX)};
+    // 창 테두리·제목줄 두께 (화면 배율이 반영된 값)
+    RECT frameRect = {0, 0, 0, 0};
+    if (AdjustWindowRect(&frameRect, WS_OVERLAPPEDWINDOW, FALSE) == FALSE)
+    {
+        throw std::runtime_error("창 크기 계산에 실패했습니다.");
+    }
+    const LONG frameWidthPx = frameRect.right - frameRect.left;
+    const LONG frameHeightPx = frameRect.bottom - frameRect.top;
+
+    // UI 배율 = 시스템 화면 배율 (150%면 1.5). 기본 크기 1280x720에 곱해 실제 창 크기를 정함.
+    // 작업 표시줄을 뺀 화면에 창이 다 안 들어가면(예: 1920x1080 노트북 150%) 들어가는 만큼 줄임. 비율은 16:9 유지.
+    mUiScale = static_cast<float>(GetDpiForSystem()) / WindowSettings::BASE_DPI;
+    RECT workArea = {};
+    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0) != FALSE)
+    {
+        const float fitScaleX = static_cast<float>(workArea.right - workArea.left - frameWidthPx) /
+                                static_cast<float>(WindowSettings::DEFAULT_CLIENT_WIDTH_PX);
+        const float fitScaleY = static_cast<float>(workArea.bottom - workArea.top - frameHeightPx) /
+                                static_cast<float>(WindowSettings::DEFAULT_CLIENT_HEIGHT_PX);
+        mUiScale = std::min({mUiScale, fitScaleX, fitScaleY});
+    }
+    mUiScale = std::max(mUiScale, 0.5F);
+    mClientWidthPx = static_cast<UINT>(std::lround(WindowSettings::DEFAULT_CLIENT_WIDTH_PX * mUiScale));
+    mClientHeightPx = static_cast<UINT>(std::lround(WindowSettings::DEFAULT_CLIENT_HEIGHT_PX * mUiScale));
+
+    RECT windowRect = {0, 0, static_cast<LONG>(mClientWidthPx), static_cast<LONG>(mClientHeightPx)};
     if (AdjustWindowRect(&windowRect, WS_OVERLAPPEDWINDOW, FALSE) == FALSE)
     {
         throw std::runtime_error("창 크기 계산에 실패했습니다.");
@@ -82,6 +106,8 @@ void ClientApplication::InitializeWindow(HINSTANCE instance, int commandShow)
 void ClientApplication::InitializeClient()
 {
     mInputManager.Initialize(mWindowHandle);
+    // 마우스 좌표·이동량을 UI 좌표(100% 기준)로 맞춰서, 화면 배율과 관계없이 클릭 위치와 카메라 감도가 같게 함
+    mInputManager.SetPixelScale(mUiScale);
 
     // 네트워크 연결 디버깅용 콘솔
     //-------------------------------------------------
@@ -92,9 +118,9 @@ void ClientApplication::InitializeClient()
     freopen_s(&file, "CONOUT$", "w", stdout);
     freopen_s(&file, "CONIN$", "r", stdin);
     //-------------------------------------------------
+    std::cout << "[Window] 화면 배율 " << mUiScale << ", 창 안쪽 " << mClientWidthPx << "x" << mClientHeightPx << '\n';
 
-    mRenderer.Initialize(mWindowHandle, WindowSettings::DEFAULT_CLIENT_WIDTH_PX,
-                         WindowSettings::DEFAULT_CLIENT_HEIGHT_PX);
+    mRenderer.Initialize(mWindowHandle, mClientWidthPx, mClientHeightPx, mUiScale);
 
     CreateTestAssets();
     BuildTitleAndOverlayScenes();
@@ -397,8 +423,8 @@ void ClientApplication::UpdateScene(float deltaTimeSec)
     {
         if (mInventoryUi.IsOpen())
         {
-            mInventoryUi.Update(mInputManager, static_cast<float>(mRenderer.GetWidthPx()),
-                                static_cast<float>(mRenderer.GetHeightPx()), mActiveGameScene->BuildInventoryUiState());
+            mInventoryUi.Update(mInputManager, mRenderer.GetUiWidthPx(), mRenderer.GetUiHeightPx(),
+                                mActiveGameScene->BuildInventoryUiState());
         }
         // 인벤토리가 열려 있어도 게임은 계속 진행됨 (조작 입력만 InputManager에서 막힘)
         mActiveGameScene->Update(deltaTimeSec, mGameClock.GetElapsedTimeSec());

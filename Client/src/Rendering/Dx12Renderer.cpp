@@ -134,11 +134,12 @@ Dx12Renderer::~Dx12Renderer()
     }
 }
 
-void Dx12Renderer::Initialize(HWND windowHandle, UINT widthPx, UINT heightPx)
+void Dx12Renderer::Initialize(HWND windowHandle, UINT widthPx, UINT heightPx, float uiScale)
 {
     mWindowHandle = windowHandle;
     mWidthPx = widthPx;
     mHeightPx = heightPx;
+    mUiScale = uiScale > 0.0F ? uiScale : 1.0F;
 
     CreateDeviceResources();
     CreateSwapChain();
@@ -808,11 +809,16 @@ void Dx12Renderer::CreateTextOverlayResources()
     D3D11_RESOURCE_FLAGS d3d11Flags = {};
     d3d11Flags.BindFlags = D3D11_BIND_RENDER_TARGET;
 
+    // D2D DPI를 화면 배율에 맞춤(150%면 144). 그러면 D2D 좌표·글자 크기를 UI 좌표(100% 기준)로 넘겨도
+    // D2D가 실제 픽셀로 늘려 선명하게 그림. 투영 좌표도 UI 좌표로 계산함(GetUiWidthPx).
+    // 좌표 변환은 디바이스 컨텍스트의 DPI가 정하므로 SetDpi가 필요함 (대상 비트맵 DPI만으로는 바뀌지 않음).
+    const float targetDpi = D2D_DEFAULT_DPI * mUiScale;
+    mD2dContext->SetDpi(targetDpi, targetDpi);
     const D2D1_BITMAP_PROPERTIES1 bitmapProperties =
         D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
                                 D2D1::PixelFormat(DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_PREMULTIPLIED),
-                                D2D_DEFAULT_DPI,
-                                D2D_DEFAULT_DPI);
+                                targetDpi,
+                                targetDpi);
 
     for (UINT frame = 0; frame < FRAME_COUNT; ++frame)
     {
@@ -928,8 +934,8 @@ DirectX::XMFLOAT4 Dx12Renderer::BuildTextRectPx(const DirectX::XMFLOAT4X4& rende
     const DirectX::XMMATRIX world = DirectX::XMLoadFloat4x4(&renderWorld);
     const DirectX::XMMATRIX viewProjection = DirectX::XMLoadFloat4x4(&mViewProjection);
 
-    float leftPx = static_cast<float>(mWidthPx);
-    float topPx = static_cast<float>(mHeightPx);
+    float leftPx = GetUiWidthPx();
+    float topPx = GetUiHeightPx();
     float rightPx = 0.0F;
     float bottomPx = 0.0F;
 
@@ -947,8 +953,8 @@ DirectX::XMFLOAT4 Dx12Renderer::BuildTextRectPx(const DirectX::XMFLOAT4X4& rende
 
         const float ndcX = DirectX::XMVectorGetX(clipCorner) / projectedW;
         const float ndcY = DirectX::XMVectorGetY(clipCorner) / projectedW;
-        const float pixelX = (ndcX * 0.5F + 0.5F) * static_cast<float>(mWidthPx);
-        const float pixelY = (0.5F - ndcY * 0.5F) * static_cast<float>(mHeightPx);
+        const float pixelX = (ndcX * 0.5F + 0.5F) * GetUiWidthPx();
+        const float pixelY = (0.5F - ndcY * 0.5F) * GetUiHeightPx();
 
         leftPx = std::min(leftPx, pixelX);
         topPx = std::min(topPx, pixelY);
@@ -983,8 +989,8 @@ bool Dx12Renderer::TryProjectWorldToScreenPx(const DirectX::XMFLOAT3& worldPosit
 
     const float ndcX = DirectX::XMVectorGetX(clipPoint) / projectedW;
     const float ndcY = DirectX::XMVectorGetY(clipPoint) / projectedW;
-    outPx.x = (ndcX * 0.5F + 0.5F) * static_cast<float>(mWidthPx);
-    outPx.y = (0.5F - ndcY * 0.5F) * static_cast<float>(mHeightPx);
+    outPx.x = (ndcX * 0.5F + 0.5F) * GetUiWidthPx();
+    outPx.y = (0.5F - ndcY * 0.5F) * GetUiHeightPx();
     return true;
 }
 
@@ -1090,7 +1096,7 @@ void Dx12Renderer::QueueDamageNumberCommands(const Scene& scene)
         command.rectPx = {anchorPx.x - halfWidthPx, anchorPx.y - halfHeightPx,
                           anchorPx.x + halfWidthPx, anchorPx.y + halfHeightPx};
         if (command.rectPx.z <= 0.0F || command.rectPx.w <= 0.0F ||
-            command.rectPx.x >= static_cast<float>(mWidthPx) || command.rectPx.y >= static_cast<float>(mHeightPx))
+            command.rectPx.x >= GetUiWidthPx() || command.rectPx.y >= GetUiHeightPx())
         {
             continue;
         }
@@ -1265,8 +1271,8 @@ void Dx12Renderer::DrawUiCommands()
 
 void Dx12Renderer::DrawCrosshair()
 {
-    const float centerX = static_cast<float>(mWidthPx) * 0.5F;
-    const float centerY = static_cast<float>(mHeightPx) * 0.5F;
+    const float centerX = GetUiWidthPx() * 0.5F;
+    const float centerY = GetUiHeightPx() * 0.5F;
 
     ComPtr<ID2D1SolidColorBrush> brush;
     ThrowIfFailed(mD2dContext->CreateSolidColorBrush(ToD2DColor(RenderSettings::CROSSHAIR_COLOR), &brush));

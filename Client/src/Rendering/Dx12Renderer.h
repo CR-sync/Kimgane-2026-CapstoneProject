@@ -55,7 +55,9 @@ public:
     Dx12Renderer(Dx12Renderer&&) = delete;
     Dx12Renderer& operator=(Dx12Renderer&&) = delete;
 
-    void Initialize(HWND windowHandle, UINT widthPx, UINT heightPx);
+    // widthPx·heightPx: 실제 창 안쪽 크기(물리 픽셀). uiScale: 화면 배율(150%면 1.5).
+    // 2D UI는 물리 크기를 uiScale로 나눈 UI 좌표로 그리고, Direct2D가 배율만큼 선명하게 늘려 그림.
+    void Initialize(HWND windowHandle, UINT widthPx, UINT heightPx, float uiScale = 1.0F);
     void SetViewProjection(const DirectX::XMFLOAT4X4& viewProjection) noexcept;
     void SetCameraPositionM(const DirectX::XMFLOAT3& cameraPositionM) noexcept;
     void SetCrosshairVisible(bool visible) noexcept;
@@ -75,8 +77,11 @@ public:
     [[nodiscard]] D3D12_GPU_DESCRIPTOR_HANDLE CreateTextureView(const Texture& texture);
     [[nodiscard]] UINT GetWidthPx() const noexcept { return mWidthPx; }
     [[nodiscard]] UINT GetHeightPx() const noexcept { return mHeightPx; }
+    // 2D UI 좌표계 크기 (물리 픽셀 / 화면 배율). 화면 배율과 관계없이 1280x720 기준으로 배치하려고 씀.
+    [[nodiscard]] float GetUiWidthPx() const noexcept { return static_cast<float>(mWidthPx) / mUiScale; }
+    [[nodiscard]] float GetUiHeightPx() const noexcept { return static_cast<float>(mHeightPx) / mUiScale; }
 
-    // 화면에 고정되는 2D UI(HUD)용 그리기 요청. 좌표는 화면 픽셀(left, top, right, bottom)이고,
+    // 화면에 고정되는 2D UI(HUD)용 그리기 요청. 좌표는 UI 좌표 px(left, top, right, bottom, GetUiWidthPx 기준)이고,
     // 월드 텍스트·체력바·조준선 위에 요청한 순서대로 그려짐. 매 프레임 BeginFrame에서 비워짐.
     // 정렬 값은 TextHorizontalAlignment / TextVerticalAlignment를 int로 넘김.
     void QueueUiFillRect(const DirectX::XMFLOAT4& rectPx, const DirectX::XMFLOAT4& colorLinear);
@@ -172,6 +177,7 @@ private:
     HWND mWindowHandle = nullptr;
     UINT mWidthPx = 0;
     UINT mHeightPx = 0;
+    float mUiScale = 1.0F;
     UINT mFrameIndex = 0;
     UINT mRtvDescriptorSize = 0;
     UINT mSrvDescriptorSize = 0;

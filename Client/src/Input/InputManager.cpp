@@ -110,6 +110,11 @@ void InputManager::SetGameplayInputBlocked(bool isBlocked) noexcept
     }
 }
 
+void InputManager::SetPixelScale(float pixelScale) noexcept
+{
+    mPixelScale = pixelScale > 0.0F ? pixelScale : 1.0F;
+}
+
 DirectX::XMFLOAT2 InputManager::GetCursorPositionPx() const noexcept
 {
     if (mWindowHandle == nullptr)
@@ -120,7 +125,7 @@ DirectX::XMFLOAT2 InputManager::GetCursorPositionPx() const noexcept
     POINT cursorPoint = {};
     GetCursorPos(&cursorPoint);
     ScreenToClient(mWindowHandle, &cursorPoint);
-    return {static_cast<float>(cursorPoint.x), static_cast<float>(cursorPoint.y)};
+    return {static_cast<float>(cursorPoint.x) / mPixelScale, static_cast<float>(cursorPoint.y) / mPixelScale};
 }
 
 void InputManager::ClearGameplayKeys() noexcept
@@ -234,8 +239,9 @@ void InputManager::UpdateMouseDelta(bool acceptsInput) noexcept
     POINT currentPoint = {};
     GetCursorPos(&currentPoint);
 
-    mMouseDeltaPx = {static_cast<float>(currentPoint.x - centerPoint.x),
-                     static_cast<float>(currentPoint.y - centerPoint.y)};
+    // 물리 픽셀 이동량을 UI 좌표로 나눔. 화면 배율이 커도 같은 손동작에 카메라가 같은 각도만큼 돌게 함.
+    mMouseDeltaPx = {static_cast<float>(currentPoint.x - centerPoint.x) / mPixelScale,
+                     static_cast<float>(currentPoint.y - centerPoint.y) / mPixelScale};
 
     SetCursorPos(centerPoint.x, centerPoint.y);
 }
