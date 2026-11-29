@@ -64,6 +64,17 @@ inline constexpr int CHIP_MAX_POWER = 10;
     }
 }
 
+// 장착 요청 검증 결과임
+enum class EquipStatus : std::uint8_t
+{
+    Success,
+    InvalidSlot,
+    InvalidItem,
+    NotOwned,
+    InsufficientQuantity,
+    PowerExceeded
+};
+
 struct ItemReward
 {
     ItemId itemId = ItemId::None;

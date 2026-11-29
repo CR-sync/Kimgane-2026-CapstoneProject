@@ -42,6 +42,8 @@ enum PACKET_TYPE
     C2S_REQUEST_PURI_SYRINGE,
     S2C_PURI_SYRING_RESULT,
     S2C_INVENTORY_STATE,
+    C2S_SET_EQUIPPED,
+    S2C_SET_EQUIPPED_RESULT,
 };
 
 enum DIRECTION
@@ -260,6 +262,31 @@ struct S2C_OpenItemBoxResult
     Kimgane::Shared::Items::ItemId itemId;
     std::uint32_t quantity;
     std::uint64_t totalQuantity;
+};
+
+enum class EquipTarget : std::uint8_t
+{
+    Equipment,
+    Chip
+};
+
+struct C2S_SetEquipped
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    EquipTarget target;
+    std::uint8_t slotIndex; // 장비는 머리~무기 0~3, 칩은 0~2임
+    Kimgane::Shared::Items::ItemId itemId; // None이면 해제 요청임
+};
+
+struct S2C_SetEquippedResult
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    EquipTarget target;
+    std::uint8_t slotIndex;
+    Kimgane::Shared::Items::ItemId itemId; // 요청한 아이템 ID임
+    Kimgane::Shared::Items::EquipStatus status;
 };
 
 // 전체 보유 목록에 들어가는 아이템 한 종류의 상태임
