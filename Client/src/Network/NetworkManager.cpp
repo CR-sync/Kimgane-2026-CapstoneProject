@@ -118,6 +118,7 @@ namespace Kimgane::Client
         mEquipment = {};
         mChips = {};
         mOpenItemBoxResults = {};
+        mSetEquippedResults = {};
         mLocationUpdates = {};
         mRemovedPlayers = {};
         mDamageEvents = {};
@@ -278,6 +279,30 @@ namespace Kimgane::Client
         //std::cout << "[OPEN_BOX SEND] objectId=" << objectId << " size=" << sizeof(packet) << '\n';
     }
 
+    void NetworkManager::SendSetEquipped(EquipTarget target, std::uint8_t slotIndex,
+                                         Kimgane::Shared::Items::ItemId itemId)
+    {
+        if (!IsConnected())
+            return;
+        C2S_SetEquipped packet{};
+        packet.size = sizeof(packet);
+        packet.type = C2S_SET_EQUIPPED;
+        packet.target = target;
+        packet.slotIndex = slotIndex;
+        packet.itemId = itemId;
+        // 장착 가능 여부는 서버에서 최종 검증함
+        send(mSocket, reinterpret_cast<char*>(&packet), sizeof(packet), 0);
+    }
+
+    bool NetworkManager::GetSetEquippedResult(S2C_SetEquippedResult& result)
+    {
+        if (mSetEquippedResults.empty())
+            return false;
+        result = mSetEquippedResults.front();
+        mSetEquippedResults.pop();
+        return true;
+    }
+
     void NetworkManager::SendStartPurification()
     {
         if (!IsConnected())
@@ -328,6 +353,7 @@ namespace Kimgane::Client
         case S2C_OPEN_ITEM_BOX_RESULT: expectedSize = sizeof(S2C_OpenItemBoxResult); break;
         case S2C_PURI_SYRING_RESULT: expectedSize = sizeof(S2C_PuriSyringResult); break;
         case S2C_INVENTORY_STATE: expectedSize = sizeof(S2C_InventoryState); break;
+        case S2C_SET_EQUIPPED_RESULT: expectedSize = sizeof(S2C_SetEquippedResult); break;
         default: return;
         }
 
@@ -389,6 +415,13 @@ namespace Kimgane::Client
                       //<< " quantity=" << message.quantity << " serverTotal=" << message.totalQuantity
                       //<< " clientTotal=" << GetItemQuantity(message.itemId) << '\n';
             mOpenItemBoxResults.push(message);
+            break;
+        }
+        case S2C_SET_EQUIPPED_RESULT:
+        {
+            const auto& message = *reinterpret_cast<const S2C_SetEquippedResult*>(packet);
+            // UI에서 성공 여부와 실패 사유를 확인할 수 있도록 보관함
+            mSetEquippedResults.push(message);
             break;
         }
         case S2C_INVENTORY_STATE:
