@@ -96,6 +96,8 @@ void PacketHandler::HandleLogin(Server& server, Session* session, Player& player
     }
 
     session->SendLoginSuccess();
+    // 로그인 직후 본인의 보유 목록과 장착 상태 전체 전달함
+    session->SendInventoryState(player);
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         if (server.GetSessions()[i] && server.GetSessions()[i]->IsConnected() && server.GetSessions()[i].get() != session)
