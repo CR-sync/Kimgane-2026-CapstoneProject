@@ -30,8 +30,10 @@ using Microsoft::WRL::ComPtr;
 constexpr wchar_t UI_FONT_DIRECTORY_PATH[] = L"Assets/Fonts/Paperlogy-1.001";
 constexpr wchar_t UI_FONT_FAMILY_NAME[] = L"Paperlogy";
 constexpr float D2D_DEFAULT_DPI = 96.0F;
-// UI 이미지는 화면에 작게(수십 px) 그려지므로, 큰 원본은 로드할 때 이 크기로 줄여서 메모리와 축소 품질을 챙김
-constexpr UINT UI_IMAGE_MAX_SIZE_PX = 128;
+// 이보다 큰 UI 이미지는 로드할 때 이 크기로 줄임 (너무 큰 원본이 들어왔을 때 메모리 보호용).
+// 인벤토리 패널처럼 화면에 크게(수백~천 px) 그리는 이미지가 있어서 원본 해상도를 유지하는 값으로 둠.
+// 작은 아이콘을 줄여 그리는 품질은 DrawBitmap의 HIGH_QUALITY_CUBIC 보간이 맡음.
+constexpr UINT UI_IMAGE_MAX_SIZE_PX = 2048;
 constexpr float MIN_PROJECTED_W = 0.0001F;
 // 카메라~체력바 사이에 벽/지형이 있는지 볼 때, 부동소수점 오차로 자기 발밑 지형에
 // 스스로 막힌 것처럼 오판하지 않도록 살짝 여유를 둠.
