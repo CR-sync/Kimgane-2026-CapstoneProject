@@ -1042,6 +1042,17 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
 
         const DirectX::XMFLOAT3 baseWorldM = view.footPositionM;
 
+        DirectX::XMFLOAT3 anchorWorldM = baseWorldM;
+        anchorWorldM.y += healthBar->GetDisplayHeightOffsetM();
+
+        // 너무 먼 적은 체력바를 그리지 않음. 비용이 큰 가림 판정(Raycast)보다 먼저 거름.
+        const float distanceM = DirectX::XMVectorGetX(DirectX::XMVector3Length(
+            DirectX::XMVectorSubtract(DirectX::XMLoadFloat3(&anchorWorldM), DirectX::XMLoadFloat3(&mCameraPositionM))));
+        if (distanceM > RenderSettings::HEALTH_BAR_MAX_VISIBLE_DISTANCE_M)
+        {
+            continue;
+        }
+
         DirectX::XMFLOAT3 visibilityWorldM = baseWorldM;
         visibilityWorldM.y += healthBar->GetVisibilityHeightOffsetM();
 
@@ -1052,9 +1063,6 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
             continue;
         }
 
-        DirectX::XMFLOAT3 anchorWorldM = baseWorldM;
-        anchorWorldM.y += healthBar->GetDisplayHeightOffsetM();
-
         DirectX::XMFLOAT2 anchorPx = {};
         if (!TryProjectWorldToScreenPx(anchorWorldM, anchorPx))
         {
@@ -1064,6 +1072,7 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
         HealthBarDrawCommand command = {};
         command.centerPx = anchorPx;
         command.hpRatio = healthBar->GetHpRatio();
+        command.sizeScale = ComputeHealthBarSizeScale(distanceM);
         mHealthBarDrawCommands.push_back(command);
     }
 }
@@ -1285,6 +1294,20 @@ void Dx12Renderer::DrawCrosshair()
                           RenderSettings::CROSSHAIR_THICKNESS_PX);
 }
 
+float Dx12Renderer::ComputeHealthBarSizeScale(float distanceM) noexcept
+{
+    using namespace RenderSettings;
+
+    // FULL_SIZE 거리에서 1, MAX_VISIBLE 거리에서 MIN_SCALE이 되도록 선형 보간
+    const float fadeRangeM = HEALTH_BAR_MAX_VISIBLE_DISTANCE_M - HEALTH_BAR_FULL_SIZE_DISTANCE_M;
+    if (fadeRangeM <= 0.0F)
+    {
+        return 1.0F;
+    }
+    const float t = std::clamp((distanceM - HEALTH_BAR_FULL_SIZE_DISTANCE_M) / fadeRangeM, 0.0F, 1.0F);
+    return 1.0F + (HEALTH_BAR_MIN_SCALE - 1.0F) * t;
+}
+
 void Dx12Renderer::DrawHealthBars()
 {
     if (mHealthBarDrawCommands.empty())
@@ -1298,11 +1321,12 @@ void Dx12Renderer::DrawHealthBars()
     ComPtr<ID2D1SolidColorBrush> fillBrush;
     ThrowIfFailed(mD2dContext->CreateSolidColorBrush(ToD2DColor(RenderSettings::HEALTH_BAR_FILL_COLOR), &fillBrush));
 
-    const float halfWidthPx = RenderSettings::HEALTH_BAR_WIDTH_PX * 0.5F;
-    const float halfHeightPx = RenderSettings::HEALTH_BAR_HEIGHT_PX * 0.5F;
-
     for (const HealthBarDrawCommand& command : mHealthBarDrawCommands)
     {
+        const float widthPx = RenderSettings::HEALTH_BAR_WIDTH_PX * command.sizeScale;
+        const float halfWidthPx = widthPx * 0.5F;
+        const float halfHeightPx = RenderSettings::HEALTH_BAR_HEIGHT_PX * command.sizeScale * 0.5F;
+
         const D2D1_RECT_F backgroundRect = D2D1::RectF(command.centerPx.x - halfWidthPx,
                                                        command.centerPx.y - halfHeightPx,
                                                        command.centerPx.x + halfWidthPx,
@@ -1311,7 +1335,7 @@ void Dx12Renderer::DrawHealthBars()
 
         if (command.hpRatio > 0.0F)
         {
-            const float fillWidthPx = RenderSettings::HEALTH_BAR_WIDTH_PX * command.hpRatio;
+            const float fillWidthPx = widthPx * command.hpRatio;
             const D2D1_RECT_F fillRect = D2D1::RectF(command.centerPx.x - halfWidthPx,
                                                      command.centerPx.y - halfHeightPx,
                                                      command.centerPx.x - halfWidthPx + fillWidthPx,

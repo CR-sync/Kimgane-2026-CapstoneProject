@@ -486,6 +486,8 @@ Material에 metallic·roughness 값이 있지만 현재 셰이더는 roughness�
 
 `TextLabel`은 문자열·폰트·정렬을, `WorldHealthBar`는 HP와 높이 오프셋을, `DamageNumber`는 숫자·경과 시간을 보관합니다. 렌더러는 Scene이 주는 목록(`GetTextLabels`, `CollectWorldHealthBars`, `GetDamageNumbers`)을 받아 그립니다. 체력바·데미지 숫자의 가림 검사는 `Scene::GetCollisionWorld()`의 Shared 충돌 월드에 Raycast를 수행합니다.
 
+체력바는 카메라와의 거리로 크기를 바꿉니다(`RenderSettings`의 `HEALTH_BAR_*`). 5m 안에서는 최대 크기(60x8)이고, 30m까지 40%로 선형으로 줄어듭니다. 30m를 넘으면 가림 검사 Raycast 전에 걸러서 그리지 않습니다.
+
 근거: [GameScene](../Client/src/Scene/Scene.cpp), [SpringArmCamera](../Client/src/Camera/SpringArmCamera.cpp), [Dx12Renderer](../Client/src/Rendering/Dx12Renderer.cpp), [Mesh](../Client/src/Rendering/Mesh.h), [HLSL](../Assets/Shaders/LitColor.hlsl).
 
 ### 2D 화면 UI: HUD와 인벤토리
