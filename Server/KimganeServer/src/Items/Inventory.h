@@ -14,48 +14,13 @@ public:
     using Quantity = std::uint64_t;
 
     // 잘못된 ID / 0개 지급이면 저장 상태를 변경X
-    [[nodiscard]] bool TryAdd(const ItemReward& reward)
-    {
-        if (reward.quantity == 0)
-            return false;
-
-        switch (reward.itemId)
-        {
-        case ItemId::HpPotion:
-        case ItemId::Chip:
-        case ItemId::Armor:
-        case ItemId::PuriSyringe:
-            break;
-        default:
-            return false;
-        }
-
-        mItems[reward.itemId] += reward.quantity;
-        return true;
-    }
-
-    [[nodiscard]] bool UseItem(ItemId itemId)
-    {
-        const auto it = mItems.find(itemId);
-        if (it == mItems.end())
-            return false;
-
-        if (--it->second == 0)
-            mItems.erase(it);
-        return true;
-    }
-
-    [[nodiscard]] Quantity GetQuantity(ItemId itemId) const noexcept
-    {
-        const auto it = mItems.find(itemId);
-        // 아이템 없으면 0반환
-        if (it == mItems.end())
-            return 0;
-
-        return it->second;
-    }
-
-    [[nodiscard]] const std::map<ItemId, Quantity>& GetItems() const noexcept { return mItems; }
+    [[nodiscard]] bool TryAdd(const ItemReward& reward);
+    // 보유 아이템 1개 소비, 없으면 false 반환함
+    [[nodiscard]] bool UseItem(ItemId itemId);
+    // 해당 아이템의 총 보유 수량 반환함
+    [[nodiscard]] Quantity GetQuantity(ItemId itemId) const noexcept;
+    // 전체 보유 목록을 복사 없이 읽을 수 있도록 반환함
+    [[nodiscard]] const std::map<ItemId, Quantity>& GetItems() const noexcept;
 
 private:
     std::map<ItemId, Quantity> mItems;
