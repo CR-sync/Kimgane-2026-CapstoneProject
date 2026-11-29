@@ -7,6 +7,7 @@
 #include "../Scene/GameScene.h"
 #include "../Scene/SettingsOverlayScene.h"
 #include "../Scene/TitleScene.h"
+#include "../UI/InventoryUi.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -58,6 +59,10 @@ private:
     void EnterOnlineGameScene();
     void OpenSettingsOverlay();
     void CloseSettingsOverlay();
+    // 인벤토리를 여닫으면서 게임 조작 입력 차단·커서 표시도 같이 바꿈
+    void SetInventoryOpen(bool isOpen);
+    // 게임 씬에서 I(열기/닫기)·ESC(인벤토리 닫기 또는 설정창) 처리. 이번 프레임 씬 갱신을 건너뛰어야 하면 false.
+    [[nodiscard]] bool HandleGameSceneUiInput();
     [[nodiscard]] float GetCameraAspectRatio() const noexcept;
     void SyncCameraToScene();
     [[nodiscard]] int RunMessageLoop();
@@ -113,6 +118,7 @@ private:
     std::unique_ptr<GameScene> mActiveGameScene;
     Dx12Renderer mRenderer;
     PlayerHud mPlayerHud;
+    InventoryUi mInventoryUi;
     ActiveSceneType mActiveSceneType = ActiveSceneType::Title;
     bool mSettingsOverlayVisible = false;
     bool mShowFpsInWindowTitle = true;

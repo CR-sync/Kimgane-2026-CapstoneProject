@@ -134,6 +134,10 @@
     <ClCompile Include="src\App\GameClock.cpp" />
     <ClCompile Include="src\Core\GameObject.cpp" />
     <ClCompile Include="src\Debug\ColliderDebugDrawSystem.cpp" />
+    <ClCompile Include="src\UI\ChipWindowUi.cpp" />
+    <ClCompile Include="src\UI\EquipmentWindowUi.cpp" />
+    <ClCompile Include="src\UI\InventoryUi.cpp" />
+    <ClCompile Include="src\UI\InventoryUiCommon.cpp" />
     <ClCompile Include="src\UI\PlayerHud.cpp" />
     <ClCompile Include="src\Input\InputManager.cpp" />
     <ClCompile Include="src\Network\NetworkManager.cpp" />
@@ -208,6 +212,11 @@
     <ClInclude Include="src\App\WindowSettings.h" />
     <ClInclude Include="src\Debug\ColliderDebugDrawSystem.h" />
     <ClInclude Include="src\Gameplay\PlayerControllerSettings.h" />
+    <ClInclude Include="src\UI\ChipWindowUi.h" />
+    <ClInclude Include="src\UI\EquipmentWindowUi.h" />
+    <ClInclude Include="src\UI\InventoryUi.h" />
+    <ClInclude Include="src\UI\InventoryUiCommon.h" />
+    <ClInclude Include="src\UI\InventoryUiSettings.h" />
     <ClInclude Include="src\UI\PlayerHud.h" />
     <ClInclude Include="src\UI\PlayerHudSettings.h" />
     <ClInclude Include="src\Input\InputManager.h" />

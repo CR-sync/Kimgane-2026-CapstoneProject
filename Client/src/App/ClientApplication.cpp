@@ -186,6 +186,7 @@ void ClientApplication::EnterLocalGameScene()
     mActiveGameScene = std::move(scene);
     mActiveSceneType = ActiveSceneType::LocalGame;
     mSettingsOverlayVisible = false;
+    SetInventoryOpen(false);
     SyncCameraToScene();
     RefreshWindowTitle();
 }
@@ -202,6 +203,7 @@ void ClientApplication::EnterOnlineGameScene()
     mActiveGameScene = std::move(scene);
     mActiveSceneType = ActiveSceneType::OnlineGame;
     mSettingsOverlayVisible = false;
+    SetInventoryOpen(false);
     SyncCameraToScene();
     RefreshWindowTitle();
 }
@@ -217,6 +219,48 @@ void ClientApplication::CloseSettingsOverlay()
 {
     mSettingsOverlayVisible = false;
     RefreshWindowTitle();
+}
+
+void ClientApplication::SetInventoryOpen(bool isOpen)
+{
+    if (isOpen)
+    {
+        mInventoryUi.Open();
+    }
+    else
+    {
+        mInventoryUi.Close();
+    }
+    mInputManager.SetGameplayInputBlocked(isOpen);
+}
+
+bool ClientApplication::HandleGameSceneUiInput()
+{
+    if (mInventoryUi.IsOpen())
+    {
+        // 인벤토리가 열려 있으면 ESC는 설정창 대신 위에 뜬 창부터 닫음 (장착 창 → 인벤토리). I는 한 번에 다 닫음.
+        if (mInputManager.WasKeyPressed(InputKey::ToggleInventory))
+        {
+            SetInventoryOpen(false);
+        }
+        else if (mInputManager.WasKeyPressed(InputKey::Cancel) && !mInventoryUi.CloseSubWindow())
+        {
+            SetInventoryOpen(false);
+        }
+        return true;
+    }
+
+    if (mInputManager.WasKeyPressed(InputKey::Cancel))
+    {
+        OpenSettingsOverlay();
+        return false;
+    }
+
+    if (mInputManager.WasKeyPressed(InputKey::ToggleInventory))
+    {
+        SetInventoryOpen(true);
+    }
+    return true;
 }
 
 float ClientApplication::GetCameraAspectRatio() const noexcept
@@ -344,14 +388,19 @@ void ClientApplication::UpdateScene(float deltaTimeSec)
         return;
     }
 
-    if (mInputManager.WasKeyPressed(InputKey::Cancel))
+    if (!HandleGameSceneUiInput())
     {
-        OpenSettingsOverlay();
         return;
     }
 
     if (mActiveGameScene != nullptr)
     {
+        if (mInventoryUi.IsOpen())
+        {
+            mInventoryUi.Update(mInputManager, static_cast<float>(mRenderer.GetWidthPx()),
+                                static_cast<float>(mRenderer.GetHeightPx()), mActiveGameScene->BuildInventoryUiState());
+        }
+        // 인벤토리가 열려 있어도 게임은 계속 진행됨 (조작 입력만 InputManager에서 막힘)
         mActiveGameScene->Update(deltaTimeSec, mGameClock.GetElapsedTimeSec());
     }
 }
@@ -439,6 +488,8 @@ void ClientApplication::Render()
         // 설정창이 열려 있을 때는 HUD가 설정창 글자 위에 겹치지 않도록 숨김.
         // 게임 씬 객체가 남아 있어도 타이틀 화면에서는 그리지 않음.
         mPlayerHud.Queue(mRenderer, gameScene->BuildPlayerHudState());
+        // 인벤토리 창은 HUD 위에 그림
+        mInventoryUi.Queue(mRenderer, gameScene->BuildInventoryUiState());
     }
 
     mRenderer.EndFrame();

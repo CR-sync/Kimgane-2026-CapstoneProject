@@ -121,12 +121,12 @@ Shared의 Physics와 맵 계산 타입은 GameObject·Session·DirectX에 의존
 | Client/App | `ClientApplication`, `GameClock` | Win32 창, 초기화·종료, 씬 전환, 프레임 단계 연결, 시간 |
 | Client/Core | `GameObject`, `Transform`, `VectorMath` | 물체의 위치·회전·스케일, Mesh·Material 보유, 상속용 `Update` |
 | Client/Scene | `Scene`, `GameScene`, 타이틀·설정·로컬·온라인 씬 | 객체 구성, 물리 호출, 네트워크 객체 표시, 사격 입력과 HP 반영, 조명·게임 카메라 보유 |
-| Client/Input | `InputManager`, `InputState` | 키의 유지·눌림·해제, 마우스 이동, 정규화한 이동 축 |
+| Client/Input | `InputManager`, `InputState` | 키의 유지·눌림·해제, 마우스 이동, 정규화한 이동 축, UI가 열렸을 때 게임 조작 차단·커서 위치 |
 | Client/Gameplay | `Player`(+`RemotePlayer`), `LocalPlayer`, `Npc`, `ItemBox` | 서버 객체에 대응하는 클라 객체. 로컬 입력·예측·보정, NPC 표시 위치 추종, 상자 본체·뚜껑 |
 | Client/Camera | `SpringArmCamera` 등 | 추적·마우스 회전·어깨 조준, View/Projection 생성 |
 | Client/Terrain | `TerrainMeshBuilder`, `TerrainHeightMap` | 공통 높이 데이터로 GPU에 보낼 지형 메시 생성 |
 | Client/Rendering | `Dx12Renderer`, `Mesh`, `Material`, `ShaderCompiler` | GPU 자원·파이프라인, 객체 그리기, 2D 오버레이 |
-| Client/UI | `TextLabel`, `WorldHealthBar`, `DamageNumber`, `PlayerHud` | 메뉴 글자, 머리 위 체력바, 데미지 숫자, 하단 HUD 데이터 |
+| Client/UI | `TextLabel`, `WorldHealthBar`, `DamageNumber`, `PlayerHud`, `InventoryUi`, `EquipmentWindowUi`, `ChipWindowUi` | 메뉴 글자, 머리 위 체력바, 데미지 숫자, 하단 HUD, I키 인벤토리·장비 장착·칩 장착 창 |
 | Client/Network | `NetworkManager` | TCP 접속·송수신, 패킷 조립, 수신 상태와 이벤트 큐 |
 | Client/Debug | `ColliderDebugDrawSystem` | Shared 충돌 월드 시각화 |
 | Server/Core | `Server`, `Session`, `ExpOver` | IOCP, 소켓·세션, 게임 갱신, 결과 송신 |
@@ -476,7 +476,7 @@ BeginFrame: allocator/list 초기화, 백버퍼 전환, 화면·깊이 지우기
   → 설정이 열리면 RenderScene(Overlay)
   → EndFrame
       → GPU 명령 제출
-      → D3D11On12 + Direct2D/DirectWrite 텍스트·체력바·조준점
+      → D3D11On12 + Direct2D/DirectWrite 텍스트·체력바·조준점·2D UI(HUD·인벤토리)
       → Present(1, 0), 다음 프레임 fence 확인
 ```
 
@@ -487,6 +487,38 @@ Material에 metallic·roughness 값이 있지만 현재 셰이더는 roughness�
 `TextLabel`은 문자열·폰트·정렬을, `WorldHealthBar`는 HP와 높이 오프셋을, `DamageNumber`는 숫자·경과 시간을 보관합니다. 렌더러는 Scene이 주는 목록(`GetTextLabels`, `CollectWorldHealthBars`, `GetDamageNumbers`)을 받아 그립니다. 체력바·데미지 숫자의 가림 검사는 `Scene::GetCollisionWorld()`의 Shared 충돌 월드에 Raycast를 수행합니다.
 
 근거: [GameScene](../Client/src/Scene/Scene.cpp), [SpringArmCamera](../Client/src/Camera/SpringArmCamera.cpp), [Dx12Renderer](../Client/src/Rendering/Dx12Renderer.cpp), [Mesh](../Client/src/Rendering/Mesh.h), [HLSL](../Assets/Shaders/LitColor.hlsl).
+
+### 2D 화면 UI: HUD와 인벤토리
+
+화면에 고정되는 UI는 렌더러의 2D 요청 API(`QueueUiImage`, `QueueUiText`, `QueueUiFillRect`, `QueueUiStrokeRect`)로 그립니다. UI 클래스는 매 프레임 그릴 사각형·이미지·글자를 요청하고, 렌더러가 `EndFrame`에서 요청 순서대로 Direct2D로 그립니다. PNG는 WIC로 처음 그릴 때 한 번 읽어 경로별로 캐시합니다.
+
+| 타입 | 데이터 출처 | 하는 일 |
+| --- | --- | --- |
+| `PlayerHud` | `GameScene::BuildPlayerHudState()` | 왼쪽 아래 HP·변이·이동속도, 가운데 아래 퀵슬롯, F 상호작용 안내 |
+| `InventoryUi` | `GameScene::BuildInventoryUiState()` (NetworkManager의 획득 순서·수량) | 일반/장비/칩 탭, 4x4 가방, 선택 아이템 상세, 장착 창 열기, 장착 상태 보관 |
+| `EquipmentWindowUi` | `InventoryUi`가 넘긴 아이템·장착 상태 | 머리/상체 갑옷/하체 갑옷/무기 4칸, 들어갈 부위 강조, 취소·장착 결과 반환 |
+| `ChipWindowUi` | 위와 동일 | 칩 슬롯 3칸, 전력 게이지(사용 중 → 장착 후), 장착 가능 여부 판정 |
+| `InventoryUiCommon` | — | 패널 원본 좌표 → 화면 좌표(`UiPanelLayout`), 마우스 상태, 버튼·슬롯 그리기 |
+
+인벤토리 흐름:
+
+```text
+UpdateScene
+  → HandleGameSceneUiInput
+      I: 인벤토리 열기/전부 닫기
+      ESC: 장착 창 → 인벤토리 순서로 닫기, 아무것도 안 열려 있으면 설정창
+      → 열고 닫을 때 InputManager::SetGameplayInputBlocked
+  → InventoryUi::Update (열려 있을 때): 탭·가방 칸·버튼 클릭 처리
+  → GameScene::Update (인벤토리가 열려 있어도 계속 진행)
+Render
+  → PlayerHud::Queue → InventoryUi::Queue (장착 창은 인벤토리 위)
+```
+
+- 배치 좌표는 `Assets/Textures/UI/Inventory/Inventory_PNG_Assets/layout.json`(배경 PNG 원본 크기 기준)을 `InventoryUiSettings.h`에 옮긴 값입니다. 그릴 때 화면 크기에 맞춘 배율을 곱해 가운데에 둡니다. 디자인을 바꿀 때는 PNG와 이 좌표만 바꾸면 됩니다.
+- 인벤토리가 열려 있는 동안 게임은 멈추지 않습니다. `InputManager`가 이동·점프·조준·사격·F·퀵슬롯 키와 마우스 시점 회전만 막고 커서를 보여 줍니다. 막을 때 현재 키 상태만 지우고 이전 프레임 상태는 남깁니다. 그래야 눌려 있던 이동 키가 `WasKeyReleased`로 잡혀 서버에 이동 정지 패킷이 갑니다.
+- 아이템 분류(`GetItemTabIndex`), 장착 부위(`GetItemEquipmentSlot`), 칩 전력(`CHIP_MAX_POWER`, `GetItemChipPowerCost`), 아이템 이름·설명은 `InventoryUiSettings.h`의 임시값입니다.
+
+근거: [PlayerHud](../Client/src/UI/PlayerHud.cpp), [InventoryUi](../Client/src/UI/InventoryUi.cpp), [InventoryUiSettings](../Client/src/UI/InventoryUiSettings.h), [InputManager](../Client/src/Input/InputManager.cpp), [ClientApplication](../Client/src/App/ClientApplication.cpp).
 
 ## 11. 에셋과 좌표계
 
@@ -522,6 +554,7 @@ AssetPathResolver는 지정 경로, 현재 작업 디렉터리, 실행 파일 �
 | 이벤트·전송 | 위치/제거 큐 분리, 전체 플레이어 대상 개별 송신. 관심 영역·스냅샷 묶음 없음 |
 | 렌더링 확장 | 텍스처·스키닝·그림자·창 크기에 따른 자원 재생성은 현재 경로에 없음 |
 | 게임 서비스 | 방·매칭·계정 인증·DB 저장·라운드 진행은 현재 구현에서 확인되지 않음 |
+| 장비·칩 장착 | 인벤토리 장착 창 UI만 있음. 장착 상태는 클라 `InventoryEquipState`에만 기록하며 패킷·실제 효과 없음. 조합 버튼, 장비창 3D 플레이어 모델도 미구현 |
 
 아래 파일·API는 현재 활성 게임 경로와 구분해서 읽어야 합니다.
 
@@ -544,6 +577,7 @@ AssetPathResolver는 지정 경로, 현재 작업 디렉터리, 실행 파일 �
 | 사격·피해 정책 | [Server::HandleShoot](../Server/KimganeServer/src/Core/Server.cpp) | 클라 목표점 조회, Protocol, Session 송신, HP 표시 |
 | 화면·머티리얼·UI | [Dx12Renderer](../Client/src/Rendering/Dx12Renderer.cpp), [LitColor.hlsl](../Assets/Shaders/LitColor.hlsl) | Scene 상수, Mesh/Material/Text/HealthBar 컴포넌트 |
 | 씬 전환·프레임 순서 | [ClientApplication](../Client/src/App/ClientApplication.cpp) | Scene 구성·수명, 네트워크 상태, 카메라 |
+| 인벤토리·장착 창 | [InventoryUi](../Client/src/UI/InventoryUi.cpp), [InventoryUiSettings](../Client/src/UI/InventoryUiSettings.h) | `EquipmentWindowUi`·`ChipWindowUi`, `GameScene::BuildInventoryUiState`, `InputManager::SetGameplayInputBlocked`, `layout.json` |
 | 새 패킷 | [Protocol](../Shared/Protocol.h) | 양쪽 송신·수신 분기와 [프로토콜 문서](Network/network-protocol.md) |
 
 ## 14. 함께 읽을 문서
