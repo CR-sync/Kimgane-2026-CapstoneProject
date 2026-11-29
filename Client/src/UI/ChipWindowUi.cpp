@@ -103,7 +103,7 @@ void ChipWindowUi::Queue(Dx12Renderer& renderer, const UiPointerState& pointer,
                          layout.ToScreenSize(CHIP_TITLE_FONT_SIZE), ALIGN_LEFT, ALIGN_MIDDLE);
 
     // 칩 이름 | 장착 전력 N
-    const int powerCost = GetItemChipPowerCost(mItemId);
+    const int powerCost = InventoryUiSettings::GetItemChipPowerCost(mItemId);
     renderer.QueueUiText(GetItemDisplayName(mItemId), layout.ToScreen(CHIP_ITEM_NAME_RECT), TEXT_COLOR,
                          layout.ToScreenSize(CHIP_ITEM_NAME_FONT_SIZE), ALIGN_LEFT, ALIGN_MIDDLE);
     renderer.QueueUiText(std::wstring(POWER_COST_LABEL_TEXT) + L" " + std::to_wstring(powerCost),
