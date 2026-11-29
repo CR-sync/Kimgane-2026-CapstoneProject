@@ -81,11 +81,14 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
     case C2S_REQUEST_PURI_SYRINGE:
         if (packet[0] == sizeof(C2S_RequestPuriSyringe) && session->IsConnected())
         {
-            (void)player->UsePuriSyringe();
+            const bool used = player->UsePuriSyringe();
             //디버깅용
             // std::cout << "[PuriSyringe RECV] playerId=" << player->GetId()
             //           << " mutation=" << player->GetMutation() << '\n';
             session->SendPuriSyringeResult(*player);
+            // 실제로 소비한 경우에만 변경된 전체 상태 전송함
+            if (used)
+                session->SendInventoryState(*player);
         }
         break;
     }

@@ -392,6 +392,11 @@ namespace Kimgane::Client
                 case ItemId::HpPotion:
                 case ItemId::Chip:
                 case ItemId::Armor:
+                case ItemId::PuriSyringe:
+                case ItemId::Helmet:
+                case ItemId::LowerBodyArmor:
+                case ItemId::AssaultRifle:
+                case ItemId::DetectionChip:
                     break;
 
                 default:
