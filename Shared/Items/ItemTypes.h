@@ -11,7 +11,11 @@ enum class ItemId : std::uint16_t
     HpPotion = 1,
     Chip = 2,
     Armor = 3,
-    PuriSyringe = 4
+    PuriSyringe = 4,
+    Helmet = 5,
+    LowerBodyArmor = 6,
+    AssaultRifle = 7,
+    DetectionChip = 8
 };
 
 struct ItemReward
