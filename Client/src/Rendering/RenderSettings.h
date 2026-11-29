@@ -18,8 +18,16 @@ inline constexpr float CROSSHAIR_SIZE_PX = 10.0F;
 inline constexpr float CROSSHAIR_THICKNESS_PX = 2.0F;
 inline const DirectX::XMFLOAT4 CROSSHAIR_COLOR = {1.0F, 1.0F, 1.0F, 1.0F};
 
+// 체력바 최대 크기 (가까이 있을 때). 거리에 따라 아래 배율만큼 줄여 그림.
 inline constexpr float HEALTH_BAR_WIDTH_PX = 60.0F;
 inline constexpr float HEALTH_BAR_HEIGHT_PX = 8.0F;
+// 체력바 거리 LOD (카메라 ~ 체력바 거리 기준)
+// - FULL_SIZE 거리 안: 최대 크기
+// - FULL_SIZE ~ MAX_VISIBLE: 최대 크기 → MIN_SCALE 배로 선형 감소
+// - MAX_VISIBLE 밖: 그리지 않음 (가림 판정 Raycast도 생략)
+inline constexpr float HEALTH_BAR_FULL_SIZE_DISTANCE_M = 5.0F;
+inline constexpr float HEALTH_BAR_MAX_VISIBLE_DISTANCE_M = 30.0F;
+inline constexpr float HEALTH_BAR_MIN_SCALE = 0.4F;
 inline const DirectX::XMFLOAT4 HEALTH_BAR_BACKGROUND_COLOR = {0.12F, 0.02F, 0.02F, 0.85F};
 inline const DirectX::XMFLOAT4 HEALTH_BAR_FILL_COLOR = {0.05F, 0.85F, 0.15F, 1.0F};
 

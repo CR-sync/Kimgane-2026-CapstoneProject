@@ -134,6 +134,7 @@ private:
     {
         DirectX::XMFLOAT2 centerPx = {};
         float hpRatio = 0.0F;
+        float sizeScale = 1.0F; // 거리 LOD 배율 (1 = 최대 크기)
     };
 
     void CreateDeviceResources();
@@ -158,6 +159,8 @@ private:
                                             const DirectX::XMFLOAT3& toM,
                                             const Scene& scene) const noexcept;
     void DrawHealthBars();
+    // 카메라와의 거리로 체력바 크기 배율을 구함 (RenderSettings의 HEALTH_BAR_* 거리 LOD 값 사용)
+    [[nodiscard]] static float ComputeHealthBarSizeScale(float distanceM) noexcept;
     [[nodiscard]] Microsoft::WRL::ComPtr<IDWriteTextFormat> CreateTextFormat(float fontSizeDip,
                                                                               int horizontalAlignment,
                                                                               int verticalAlignment) const;
