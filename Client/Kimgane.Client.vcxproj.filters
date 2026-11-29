@@ -213,6 +213,18 @@
     <ClCompile Include="src\ThirdParty\DirectXTex\DDSTextureLoader12.cpp">
       <Filter>ThirdParty\DirectXTex</Filter>
     </ClCompile>
+    <ClCompile Include="src\UI\ChipWindowUi.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClCompile Include="src\UI\EquipmentWindowUi.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClCompile Include="src\UI\InventoryUi.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClCompile Include="src\UI\InventoryUiCommon.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
     <ClCompile Include="src\UI\PlayerHud.cpp">
       <Filter>UI</Filter>
     </ClCompile>
@@ -454,6 +466,21 @@
       <Filter>ThirdParty\DirectXTex</Filter>
     </ClInclude>
     <ClInclude Include="src\UI\DamageNumber.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UI\ChipWindowUi.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UI\EquipmentWindowUi.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UI\InventoryUi.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UI\InventoryUiCommon.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UI\InventoryUiSettings.h">
       <Filter>UI</Filter>
     </ClInclude>
     <ClInclude Include="src\UI\PlayerHud.h">

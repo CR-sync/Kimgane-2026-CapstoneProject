@@ -9,6 +9,7 @@
 #include "../Gameplay/LocalPlayer.h"
 #include "../Rendering/LunarEnvironment.h"
 #include "../Terrain/TerrainHeightMap.h"
+#include "../UI/InventoryUi.h"
 #include "../UI/PlayerHud.h"
 #include "../../Shared/Physics/FixedStepClock.h"
 #include "../../Shared/World/TestMapCollision.h"
@@ -64,6 +65,8 @@ public:
     [[nodiscard]] float GetLocalPlayerYaw() const noexcept;
     // 하단 HUD에 표시할 체력·이동속도·퀵슬롯 수량을 모음
     [[nodiscard]] PlayerHudState BuildPlayerHudState() const;
+    // I키 인벤토리 창에 표시할 보유 아이템(획득 순서)을 모음
+    [[nodiscard]] InventoryUiState BuildInventoryUiState() const;
     // 서버 위치 수신. 내 캐릭터면 예측 위치를 보정하고, 아니면 NetworkObjectSync에 넘김.
     void UpdateNetworkPlayerPosition(int playerId, const DirectX::XMFLOAT3& positionM, float yaw);
     void RemoveNetworkPlayer(int playerId);

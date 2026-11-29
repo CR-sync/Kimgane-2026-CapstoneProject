@@ -329,6 +329,23 @@ PlayerHudState GameScene::BuildPlayerHudState() const
     return state;
 }
 
+InventoryUiState GameScene::BuildInventoryUiState() const
+{
+    InventoryUiState state;
+    if (mNetworkManager == nullptr)
+    {
+        return state;
+    }
+
+    // 퀵슬롯과 같은 순서(처음 얻은 순서). 다 쓴 아이템은 NetworkManager가 목록에서 빼므로 칸이 앞당겨짐.
+    for (const Kimgane::Shared::Items::ItemId itemId : mNetworkManager->GetItemAcquireOrder())
+    {
+        state.items.push_back(
+            {itemId, PlayerHudSettings::GetItemIconPath(itemId), mNetworkManager->GetItemQuantity(itemId)});
+    }
+    return state;
+}
+
 std::vector<SharedPhysics::ContactInfo> GameScene::CheckLocalPlayerHouseCollision()
 {
     if (mLocalPlayer == nullptr)
