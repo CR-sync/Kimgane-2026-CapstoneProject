@@ -84,6 +84,21 @@ void Session::SendOpenItemBoxResult(int objectId, OpenItemBoxStatus status,
     DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
 }
 
+void Session::SendChipSlotResult(const Player& player, std::uint32_t requestId, ChipEquipStatus status)
+{
+    S2C_SetChipSlotResult packet{};
+    packet.size = sizeof(packet);
+    packet.type = S2C_SET_CHIP_SLOT_RESULT;
+    packet.requestId = requestId;
+    packet.status = status;
+
+    const auto& chips = player.GetEquippedChips();
+    for (int i = 0; i < CHIP_SLOT_COUNT; ++i)
+        packet.chips[i] = chips[i];
+
+    DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
+}
+
 void Session::SendLoginSuccess()
 {
     S2C_LoginResult loginResultPacket;
