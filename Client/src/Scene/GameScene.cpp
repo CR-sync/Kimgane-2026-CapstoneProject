@@ -377,13 +377,15 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
 
     mBarrierField.Update(deltaTimeSec, barrierRequested);
     mBarrierTestResultRemainingSec = std::max(0.0F, mBarrierTestResultRemainingSec - deltaTimeSec);
-    const bool canFireTestShot = !UsesNetworkInput() && barrierEquipped && (!input.mAimDown || barrierRequested);
-    if (canFireTestShot && input.mShootPressed && mLocalPlayer != nullptr && mLocalPlayer->IsActive())
+    // 조준하지 않은 로컬 좌클릭만 시험탄에 사용합니다. 일반 사격과 F 사용은 칩 상태와 독립적입니다.
+    const bool fireBarrierTestShot = !UsesNetworkInput() && barrierEquipped && input.mShootPressed &&
+                                     !input.mAimDown && mLocalPlayer != nullptr && mLocalPlayer->IsActive();
+    if (fireBarrierTestShot)
     {
         FireLocalBarrierTestShot();
     }
 
-    mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera(), !barrierRequested && !canFireTestShot);
+    mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera(), !fireBarrierTestShot);
     RefreshLocalPlayerMutationAppearance();
     mNetworkObjects.Update();
     if (const auto* camera = GetGameplayCamera()) mEnvironment.UpdateLod(camera->GetEyeM());
@@ -656,10 +658,12 @@ PlayerHudState GameScene::BuildPlayerHudState() const
     }
     state.selectedQuickSlotIndex = mInteraction.GetSelectedQuickSlotIndex();
 
-    // F키 안내: 정화기 발판 위가 상자보다 우선 (PlayerInteraction과 같은 우선순위)
-    // 정화를 요청한 뒤에는 발판을 벗어날 때까지 안내를 숨김.
-    // 퀵슬롯 아이템 사용(F 1순위)은 선택 테두리로 충분해서 따로 안내하지 않음.
-    if (mInteraction.IsInPurifierRange(mLocalPlayer))
+    // F키의 실제 처리 순서와 같이 선택한 소모 아이템을 발판과 상자보다 먼저 안내합니다.
+    if (mInteraction.GetSelectedItemId() == ItemId::PuriSyringe)
+    {
+        state.interactionPrompt = PlayerHudSettings::INTERACTION_PROMPT_SYRINGE_TEXT;
+    }
+    else if (mInteraction.IsInPurifierRange(mLocalPlayer))
     {
         if (!mInteraction.IsPurificationRequested())
         {
