@@ -493,6 +493,8 @@ Mesh의 정점 형식은 위치·법선·색상·UV이고 선택적 인덱스를
 
 색 공간: 조명은 선형 공간에서 계산합니다. 기본색 텍스처는 sRGB로 읽고(`Texture::Load`의 `isColorTexture`, 지형·LunarKit은 원래 sRGB 포맷), 화면 버퍼가 `B8G8R8A8_UNORM`이라 `FinishColor`에서 노출(`EXPOSURE`) → ACES 톤매핑 → sRGB 감마 순으로 직접 변환합니다. 스카이박스·클리어 색·Direct2D UI는 이 변환을 거치지 않습니다.
 
+지형 색: 원본 지형 텍스처(먼지·자갈·바위)는 밝고 푸른 편이라, 그대로 쓰면 햇빛을 받아 눈밭처럼 보입니다. `LunarTerrain.hlsl`의 `ToLunarAlbedo`가 채도를 빼고(`TERRAIN_DESATURATION`) 반사율을 낮춰(`TERRAIN_ALBEDO_SCALE`) 회색 달 표면으로 맞춥니다. 큰 얼룩·길 색 보정도 회색 계열 상수(`TERRAIN_MACRO_*_TINT`, `TERRAIN_ROAD_TINT`)이고, 주변광은 오브젝트와 같은 반구 주변광을 씁니다.
+
 `TextLabel`은 문자열·폰트·정렬을, `WorldHealthBar`는 HP와 높이 오프셋을, `DamageNumber`는 숫자·경과 시간을 보관합니다. 렌더러는 Scene이 주는 목록(`GetTextLabels`, `CollectWorldHealthBars`, `GetDamageNumbers`)을 받아 그립니다. 체력바·데미지 숫자의 가림 검사는 `Scene::GetCollisionWorld()`의 Shared 충돌 월드에 Raycast를 수행합니다.
 
 체력바는 카메라와의 거리로 크기를 바꿉니다(`RenderSettings`의 `HEALTH_BAR_*`). 5m 안에서는 최대 크기(60x8)이고, 30m까지 40%로 선형으로 줄어듭니다. 30m를 넘으면 가림 검사 Raycast 전에 걸러서 그리지 않습니다.

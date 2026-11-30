@@ -16,6 +16,26 @@ Texture2D DETAIL_NORMAL_TEXTURE : register(t10);
 // Blender에서 만든 월드 공간 마스크. 선형 RGBA8이고, 0번 행이 맵의 -Z 쪽 가장자리.
 Texture2D WORLD_SURFACE_MASK : register(t11);
 
+// 지형 색 보정값. 예전에는 어두운 곳을 푸르게(0.62, 0.72, 0.90) 물들여서
+// 감마·톤매핑을 넣은 뒤 지형이 눈밭이나 얼음처럼 보였음. 지금은 회색 달 표면 쪽으로 맞춤.
+// 큰 얼룩(macro) 노이즈가 0이면 어두운 색, 1이면 밝은 색 쪽으로 곱함. 밝은 쪽은 살짝 따뜻하게.
+static const float3 TERRAIN_MACRO_DARK_TINT = float3(0.72F, 0.72F, 0.74F);
+static const float3 TERRAIN_MACRO_LIGHT_TINT = float3(1.08F, 1.06F, 1.03F);
+// 다져진 길 색 (자갈 텍스처에 곱함). 예전 (0.39, 0.43, 0.49)에서 푸른 기운을 뺌.
+static const float3 TERRAIN_ROAD_TINT = float3(0.40F, 0.40F, 0.42F);
+
+// 원본 지형 텍스처 자체가 밝고 푸름. 평균(선형) 먼지 (0.31, 0.37, 0.45), 자갈 (0.17, 0.20, 0.25), 바위 (0.12, 0.14, 0.18).
+// 그대로 쓰면 햇빛(세기 3.05)을 받아 눈밭처럼 하얗게 뜸. 그래서 채도를 빼고 반사율을 낮춰 회색 달 흙에 가깝게 함.
+// TERRAIN_DESATURATION: 0이면 원본 색, 1이면 완전 회색. TERRAIN_ALBEDO_SCALE: 1이면 원본 밝기.
+static const float TERRAIN_DESATURATION = 0.75F;
+static const float TERRAIN_ALBEDO_SCALE = 0.5F;
+
+float3 ToLunarAlbedo(float3 textureColor)
+{
+    const float luminance = dot(textureColor, float3(0.2126F, 0.7152F, 0.0722F));
+    return lerp(textureColor, luminance.xxx, TERRAIN_DESATURATION) * TERRAIN_ALBEDO_SCALE;
+}
+
 float3 Triplanar(Texture2D tex, float3 p, float3 axes)
 {
     return tex.Sample(TERRAIN_SAMPLER, p.zy).rgb * axes.x
@@ -82,14 +102,14 @@ float4 PSTerrain(PSInput input) : SV_TARGET
     rockWeight = weights.y;
     gravelWeight = weights.z;
 
-    float3 dust = DUST_TEXTURE.Sample(TERRAIN_SAMPLER, p.xz / 5.0).rgb;
-    float3 gravel = GRAVEL_TEXTURE.Sample(TERRAIN_SAMPLER, p.xz / 3.0).rgb;
+    float3 dust = ToLunarAlbedo(DUST_TEXTURE.Sample(TERRAIN_SAMPLER, p.xz / 5.0).rgb);
+    float3 gravel = ToLunarAlbedo(GRAVEL_TEXTURE.Sample(TERRAIN_SAMPLER, p.xz / 3.0).rgb);
     // 트라이플래너 매핑은 드러난 바위 레이어에만 씀.
-    float3 rock = Triplanar(ROCK_TEXTURE, p / 7.0, axes);
+    float3 rock = ToLunarAlbedo(Triplanar(ROCK_TEXTURE, p / 7.0, axes));
     float3 albedo = dust * dustWeight + rock * rockWeight + gravel * gravelWeight;
-    albedo *= lerp(float3(0.62, 0.72, 0.90), float3(1.12, 1.10, 1.06), macro);
+    albedo *= lerp(TERRAIN_MACRO_DARK_TINT, TERRAIN_MACRO_LIGHT_TINT, macro);
     // 다져지고 먼지 덮인 길이 멀리서도 구분되게 함.
-    albedo = lerp(albedo, gravel * float3(0.39, 0.43, 0.49), roadWeight * 0.88);
+    albedo = lerp(albedo, gravel * TERRAIN_ROAD_TINT, roadWeight * 0.88);
 
     // 작은 노멀 흔들림을 도형의 접평면 위로 투영함.
     float2 dustSlope = NormalSlope(DUST_NORMAL, p.xz / 5.0);
@@ -107,9 +127,10 @@ float4 PSTerrain(PSInput input) : SV_TARGET
     float3 light = GetSunDirectionW();
     float3 sunRadiance = GetSunRadiance();
     float diffuse = saturate(dot(normalW, light));
-    // 넓고 차가운 보조광과 살짝 단계를 준 확산광으로 분화구의 스타일 있는 형태를 살림.
+    // 살짝 단계를 준 확산광으로 분화구의 스타일 있는 형태를 살림.
     float shapedDiffuse = lerp(diffuse, smoothstep(0.05, 0.92, diffuse), 0.3);
-    float3 ambient = SKY_AMBIENT_COLOR * (GetAmbientStrength() + 0.09 * saturate(normalW.y));
+    // 주변광은 오브젝트와 같은 반구 주변광을 씀. 예전엔 하늘색만 써서 그늘까지 푸르게 떴음.
+    float3 ambient = GetHemisphereAmbient(normalW);
     float3 color = albedo * (ambient * arh.r + sunRadiance * shapedDiffuse);
     float3 view = normalize(GetCameraPositionW() - p);
     float3 halfDirection = normalize(light + view);
