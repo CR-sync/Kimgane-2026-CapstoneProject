@@ -134,6 +134,10 @@
     <ClCompile Include="src\App\GameClock.cpp" />
     <ClCompile Include="src\Core\GameObject.cpp" />
     <ClCompile Include="src\Debug\ColliderDebugDrawSystem.cpp" />
+    <ClCompile Include="src\UI\ChipWindowUi.cpp" />
+    <ClCompile Include="src\UI\EquipmentWindowUi.cpp" />
+    <ClCompile Include="src\UI\InventoryUi.cpp" />
+    <ClCompile Include="src\UI\InventoryUiCommon.cpp" />
     <ClCompile Include="src\UI\PlayerHud.cpp" />
     <ClCompile Include="src\Input\InputManager.cpp" />
     <ClCompile Include="src\Network\NetworkManager.cpp" />
@@ -161,6 +165,9 @@
     <ClCompile Include="src\Scene\TitleScene.cpp" />
     <ClCompile Include="src\Scene\SettingsOverlayScene.cpp" />
     <ClCompile Include="src\Scene\GameScene.cpp" />
+    <ClCompile Include="src\Gameplay\BarrierField.cpp" />
+    <ClCompile Include="src\Gameplay\Chip.cpp" />
+    <ClCompile Include="src\Gameplay\DetectionPulse.cpp" />
     <ClCompile Include="src\Scene\NetworkObjectSync.cpp" />
     <ClCompile Include="src\Scene\PlayerInteraction.cpp" />
     <ClCompile Include="src\Main.cpp" />
@@ -208,6 +215,11 @@
     <ClInclude Include="src\App\WindowSettings.h" />
     <ClInclude Include="src\Debug\ColliderDebugDrawSystem.h" />
     <ClInclude Include="src\Gameplay\PlayerControllerSettings.h" />
+    <ClInclude Include="src\UI\ChipWindowUi.h" />
+    <ClInclude Include="src\UI\EquipmentWindowUi.h" />
+    <ClInclude Include="src\UI\InventoryUi.h" />
+    <ClInclude Include="src\UI\InventoryUiCommon.h" />
+    <ClInclude Include="src\UI\InventoryUiSettings.h" />
     <ClInclude Include="src\UI\PlayerHud.h" />
     <ClInclude Include="src\UI\PlayerHudSettings.h" />
     <ClInclude Include="src\Input\InputManager.h" />
@@ -225,6 +237,9 @@
     <ClInclude Include="src\Rendering\RenderSettings.h" />
     <ClInclude Include="src\Rendering\SceneRenderConstants.h" />
     <ClInclude Include="src\Rendering\Shader.h" />
+    <ClInclude Include="src\Gameplay\BarrierField.h" />
+    <ClInclude Include="src\Gameplay\Chip.h" />
+    <ClInclude Include="src\Gameplay\DetectionPulse.h" />
     <ClInclude Include="src\Rendering\Texture.h" />
     <ClInclude Include="src\Scene\Scene.h" />
     <ClInclude Include="src\Scene\TestSceneSettings.h" />
@@ -253,6 +268,12 @@
   <ItemGroup>
     <None Include="..\Assets\Shaders\LitColor.hlsl" />
     <None Include="..\Assets\Shaders\LunarTerrain.hlsl" />
+    <None Include="..\Assets\Shaders\Skybox.hlsl" />
+    <None Include="..\Assets\Shaders\BarrierField.hlsl" />
+    <None Include="..\Assets\Shaders\DetectionPulse.hlsl" />
+    <None Include="..\Assets\Models\nerea-barrier-field.obj" />
+    <None Include="..\Assets\Textures\Barrier\nerea-barrier-field.dds" />
+    <None Include="..\Assets\Textures\Skybox\Trappist-1e-2K\trappist-1e-skybox.dds" />
     <None Include="..\Assets\Terrain\lunar_craters_r16.raw" />
     <None Include="..\Shared\Terrain\terrain_100x100.raw" />
   </ItemGroup>

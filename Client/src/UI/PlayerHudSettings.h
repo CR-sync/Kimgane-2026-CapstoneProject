@@ -71,6 +71,7 @@ inline constexpr wchar_t QUICK_SLOT_FRAME_SELECTED_PATH[] = L"Assets/Textures/UI
 // 퀵슬롯 위 상호작용 안내 ("[F] 정화", "[F] 상자 열기")
 // ---------------------------------------------------------------------------
 inline constexpr float INTERACTION_PROMPT_WIDTH_PX = 170.0F;
+inline constexpr float BARRIER_PROMPT_WIDTH_PX = 330.0F;
 inline constexpr float INTERACTION_PROMPT_HEIGHT_PX = 34.0F;
 inline constexpr float INTERACTION_PROMPT_GAP_ABOVE_QUICK_SLOT_PX = 18.0F;
 inline constexpr float INTERACTION_PROMPT_FONT_SIZE_DIP = 16.0F;
@@ -78,6 +79,7 @@ inline const DirectX::XMFLOAT4 INTERACTION_PROMPT_BACKGROUND_COLOR = {0.03F, 0.0
 inline const DirectX::XMFLOAT4 INTERACTION_PROMPT_BORDER_COLOR = {0.45F, 0.95F, 1.0F, 0.85F};
 inline const DirectX::XMFLOAT4 INTERACTION_PROMPT_TEXT_COLOR = {1.0F, 1.0F, 1.0F, 1.0F};
 inline constexpr wchar_t INTERACTION_PROMPT_PURIFY_TEXT[] = L"[F] 정화";
+inline constexpr wchar_t INTERACTION_PROMPT_SYRINGE_TEXT[] = L"[F] 정화 주사기 사용";
 inline constexpr wchar_t INTERACTION_PROMPT_OPEN_ITEM_BOX_TEXT[] = L"[F] 상자 열기";
 // 퀵슬롯은 인벤토리에 처음 들어온 순서대로 1번 칸부터 채움. 아이템별 아이콘만 여기서 정함.
 [[nodiscard]] constexpr const wchar_t* GetItemIconPath(Kimgane::Shared::Items::ItemId itemId) noexcept
@@ -93,6 +95,14 @@ inline constexpr wchar_t INTERACTION_PROMPT_OPEN_ITEM_BOX_TEXT[] = L"[F] 상자 
         return L"Assets/Textures/UI/Inventory/armor.png";
     case ItemId::PuriSyringe:
         return L"Assets/Textures/UI/Inventory/purification-syringe.png";
+    case ItemId::Helmet:
+        return L"Assets/Textures/UI/Inventory/helmet.png";
+    case ItemId::LowerBodyArmor:
+        return L"Assets/Textures/UI/Inventory/lower-body-armor.png";
+    case ItemId::AssaultRifle:
+        return L"Assets/Textures/UI/Inventory/assault-rifle.png";
+    case ItemId::DetectionChip:
+        return L"Assets/Textures/UI/Inventory/enemy-detection-chip-purple.png";
     default:
         return nullptr;
     }

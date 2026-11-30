@@ -44,8 +44,37 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
         HandleOpenItemBox(server, session, packet);
         break;
 
+    case C2S_SET_CHIP_SLOT:
+        HandleSetChipSlot(session, *player, packet);
+        break;
+
     case C2S_SHOOT:
         HandleShoot(server, session, *player, packet);
+        break;
+
+    case C2S_SET_EQUIPPED:
+        if (packet[0] == sizeof(C2S_SetEquipped) && session->IsConnected())
+        {
+            const auto& request = *reinterpret_cast<const C2S_SetEquipped*>(packet);
+            auto& inventory = player->GetInventory();
+            using Status = Kimgane::Shared::Items::EquipStatus;
+            Status status = Status::InvalidSlot;
+            // 요청의 플레이어 ID 대신 실제 접속 세션의 인벤토리 사용함
+            switch (request.target)
+            {
+            case EquipTarget::Equipment:
+                status = inventory.TrySetEquipment(
+                    static_cast<Inventory::EquipmentSlot>(request.slotIndex), request.itemId);
+                break;
+            case EquipTarget::Chip:
+                status = inventory.TrySetChip(request.slotIndex, request.itemId);
+                break;
+            }
+            session->SendSetEquippedResult(request, status);
+            // 성공 시 클라가 확정 상태로 UI를 갱신하도록 전체 상태 전달함
+            if (status == Status::Success)
+                session->SendInventoryState(*player);
+        }
         break;
 
     case C2S_START_PURIFICATION:
@@ -56,11 +85,14 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
     case C2S_REQUEST_PURI_SYRINGE:
         if (packet[0] == sizeof(C2S_RequestPuriSyringe) && session->IsConnected())
         {
-            (void)player->UsePuriSyringe();
+            const bool used = player->UsePuriSyringe();
             //디버깅용
             // std::cout << "[PuriSyringe RECV] playerId=" << player->GetId()
             //           << " mutation=" << player->GetMutation() << '\n';
             session->SendPuriSyringeResult(*player);
+            // 실제로 소비한 경우에만 변경된 전체 상태 전송함
+            if (used)
+                session->SendInventoryState(*player);
         }
         break;
     }
@@ -73,6 +105,18 @@ void PacketHandler::HandleOpenItemBox(Server& server, Session* session, unsigned
         return;
     const auto& request = *reinterpret_cast<const C2S_OpenItemBox*>(packet);
     server.HandleOpenItemBox(*session, request.objectId);
+}
+
+void PacketHandler::HandleSetChipSlot(Session* session, Player& player, unsigned char* packet)
+{
+    if (packet[0] != sizeof(C2S_SetChipSlot) || !session->IsConnected())
+        return;
+
+    const auto& request = *reinterpret_cast<const C2S_SetChipSlot*>(packet);
+    const auto status = player.SetChipSlot(request.slotIndex, request.itemId);
+    // 실패한 경우에도 서버의 현재 장착 상태를 요청자에게만 반환
+    session->SendChipSlotResult(player, request.requestId, status);
+    session->SendInventoryState(player);
 }
 
 void PacketHandler::HandleLogin(Server& server, Session* session, Player& player, unsigned char* packet)
@@ -96,6 +140,8 @@ void PacketHandler::HandleLogin(Server& server, Session* session, Player& player
     }
 
     session->SendLoginSuccess();
+    // 로그인 직후 본인의 보유 목록과 장착 상태 전체 전달함
+    session->SendInventoryState(player);
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         if (server.GetSessions()[i] && server.GetSessions()[i]->IsConnected() && server.GetSessions()[i].get() != session)

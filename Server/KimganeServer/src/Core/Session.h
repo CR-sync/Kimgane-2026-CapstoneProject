@@ -61,8 +61,11 @@ public:
 
     void SendOpenItemBoxResult(int objectId, OpenItemBoxStatus status,
         Kimgane::Shared::Items::ItemReward reward = {}, std::uint64_t totalQuantity = 0);
+    void SendChipSlotResult(const Player& player, std::uint32_t requestId, ChipEquipStatus status);
     void SendLoginSuccess();
     void SendAvatarInfo(const Player& player);
+    void SendInventoryState(const Player& player);
+    void SendSetEquippedResult(const C2S_SetEquipped& request, Kimgane::Shared::Items::EquipStatus status);
     void SendPuriSyringeResult(const Player& player);
     void SendMoveObject(const GameObject& object);
     void SendAddObject(const GameObject& object, int maxHp = 0, int currentHp = 0);

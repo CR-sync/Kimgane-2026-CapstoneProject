@@ -25,6 +25,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -32,6 +33,8 @@
 
 namespace Kimgane::Client
 {
+class Camera;
+struct BarrierFieldView;
 class GameObject;
 class Scene;
 class TextLabel;
@@ -54,12 +57,17 @@ public:
     Dx12Renderer(Dx12Renderer&&) = delete;
     Dx12Renderer& operator=(Dx12Renderer&&) = delete;
 
-    void Initialize(HWND windowHandle, UINT widthPx, UINT heightPx);
+    // widthPx·heightPx: 실제 창 안쪽 크기(물리 픽셀). uiScale: 화면 배율(150%면 1.5).
+    // 2D UI는 물리 크기를 uiScale로 나눈 UI 좌표로 그리고, Direct2D가 배율만큼 선명하게 늘려 그림.
+    void Initialize(HWND windowHandle, UINT widthPx, UINT heightPx, float uiScale = 1.0F);
     void SetViewProjection(const DirectX::XMFLOAT4X4& viewProjection) noexcept;
     void SetCameraPositionM(const DirectX::XMFLOAT3& cameraPositionM) noexcept;
     void SetCrosshairVisible(bool visible) noexcept;
     void Render(const Scene& scene);
     void BeginFrame();
+    void RenderSkybox(const Camera& camera, D3D12_GPU_DESCRIPTOR_HANDLE cubeTexture);
+    void RenderBarrierField(const BarrierFieldView& view);
+    void RenderDetectionPulse(const Scene& scene, std::span<const GameObject* const> targets, float opacity);
     void RenderScene(const Scene& scene,
                      RenderPass pass = RenderPass::World,
                      bool includeText = true,
@@ -70,11 +78,14 @@ public:
     [[nodiscard]] ID3D12Device& GetDevice() const;
     [[nodiscard]] ID3D12CommandQueue& GetCommandQueue() const;
     [[nodiscard]] D3D12_GPU_DESCRIPTOR_HANDLE GetDefaultTextureGpuHandle() const noexcept;
-    [[nodiscard]] D3D12_GPU_DESCRIPTOR_HANDLE CreateTextureView(ID3D12Resource& textureResource);
+    [[nodiscard]] D3D12_GPU_DESCRIPTOR_HANDLE CreateTextureView(const Texture& texture);
     [[nodiscard]] UINT GetWidthPx() const noexcept { return mWidthPx; }
     [[nodiscard]] UINT GetHeightPx() const noexcept { return mHeightPx; }
+    // 2D UI 좌표계 크기 (물리 픽셀 / 화면 배율). 화면 배율과 관계없이 1280x720 기준으로 배치하려고 씀.
+    [[nodiscard]] float GetUiWidthPx() const noexcept { return static_cast<float>(mWidthPx) / mUiScale; }
+    [[nodiscard]] float GetUiHeightPx() const noexcept { return static_cast<float>(mHeightPx) / mUiScale; }
 
-    // 화면에 고정되는 2D UI(HUD)용 그리기 요청. 좌표는 화면 픽셀(left, top, right, bottom)이고,
+    // 화면에 고정되는 2D UI(HUD)용 그리기 요청. 좌표는 UI 좌표 px(left, top, right, bottom, GetUiWidthPx 기준)이고,
     // 월드 텍스트·체력바·조준선 위에 요청한 순서대로 그려짐. 매 프레임 BeginFrame에서 비워짐.
     // 정렬 값은 TextHorizontalAlignment / TextVerticalAlignment를 int로 넘김.
     void QueueUiFillRect(const DirectX::XMFLOAT4& rectPx, const DirectX::XMFLOAT4& colorLinear);
@@ -127,6 +138,7 @@ private:
     {
         DirectX::XMFLOAT2 centerPx = {};
         float hpRatio = 0.0F;
+        float sizeScale = 1.0F; // 거리 LOD 배율 (1 = 최대 크기)
     };
 
     void CreateDeviceResources();
@@ -136,6 +148,9 @@ private:
     void CreateCommandObjects();
     void CreatePipelineObjects();
     void CreateShaderResourceViewHeap();
+    [[nodiscard]] D3D12_GPU_DESCRIPTOR_HANDLE CreateShaderResourceView(
+        ID3D12Resource& resource, const D3D12_SHADER_RESOURCE_VIEW_DESC& description);
+    void CreateDetectionPulsePipelines(const D3D12_GRAPHICS_PIPELINE_STATE_DESC& worldPipeline);
     void CreateDefaultTexture();
     void CreateTextOverlayResources();
     void CreateFenceObjects();
@@ -151,6 +166,8 @@ private:
                                             const DirectX::XMFLOAT3& toM,
                                             const Scene& scene) const noexcept;
     void DrawHealthBars();
+    // 카메라와의 거리로 체력바 크기 배율을 구함 (RenderSettings의 HEALTH_BAR_* 거리 LOD 값 사용)
+    [[nodiscard]] static float ComputeHealthBarSizeScale(float distanceM) noexcept;
     [[nodiscard]] Microsoft::WRL::ComPtr<IDWriteTextFormat> CreateTextFormat(float fontSizeDip,
                                                                               int horizontalAlignment,
                                                                               int verticalAlignment) const;
@@ -170,6 +187,7 @@ private:
     HWND mWindowHandle = nullptr;
     UINT mWidthPx = 0;
     UINT mHeightPx = 0;
+    float mUiScale = 1.0F;
     UINT mFrameIndex = 0;
     UINT mRtvDescriptorSize = 0;
     UINT mSrvDescriptorSize = 0;
@@ -204,11 +222,19 @@ private:
     D3D12_GPU_DESCRIPTOR_HANDLE mDefaultTextureGpuHandle = {};
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mDsvHeap;
     Microsoft::WRL::ComPtr<ID3D12Resource> mDepthStencil;
+    Microsoft::WRL::ComPtr<ID3D12Resource> mDetectionTargetDepth;
+    D3D12_CPU_DESCRIPTOR_HANDLE mDetectionTargetDsv = {};
+    D3D12_GPU_DESCRIPTOR_HANDLE mDetectionDepthViews = {};
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> mDetectionCompositeRootSignature;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> mDetectionDepthPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> mDetectionCompositePipeline;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> mRootSignature;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mPipelineState;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> mSkyboxPipelineState;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mTerrainPipelineState;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mLinePipelineState;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mOverlayPipelineState;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> mBarrierFieldPipelineState;
     Microsoft::WRL::ComPtr<ID2D1Factory1> mD2dFactory;
     Microsoft::WRL::ComPtr<ID2D1Device> mD2dDevice;
     Microsoft::WRL::ComPtr<ID2D1DeviceContext> mD2dContext;

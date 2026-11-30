@@ -48,3 +48,10 @@ inline constexpr float PLAYER_SPAWN_CLEARANCE_M = 3.0F;
 inline constexpr float MAX_GROUND_HEIGHT_DIFFERENCE_M = 0.2F;
 inline constexpr float MIN_GROUND_NORMAL_Y = 0.9396926F; // cos(20 degrees)
 }
+
+// 임시 장착 전력. 칩 발동 시 소모하는 자원과는 별개.
+namespace ChipEquipmentSettings
+{
+inline constexpr int MAX_POWER = 10;
+inline constexpr int POWER_PER_CHIP = 3;
+}

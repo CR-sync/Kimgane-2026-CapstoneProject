@@ -7,6 +7,7 @@
 #include "../../../../Shared/World/TestMapSettings.h"
 #include "../../../../Shared/Protocol.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 class Player final : public GameObject
@@ -22,6 +23,31 @@ public:
 
     [[nodiscard]] Inventory& GetInventory() noexcept { return mInventory; }
     [[nodiscard]] const Inventory& GetInventory() const noexcept { return mInventory; }
+
+    [[nodiscard]] const std::array<Inventory::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
+    {
+        return mInventory.GetChips();
+    }
+
+    // None이면 해제. 장착해도 인벤토리 보유량은 줄이지 않음.
+    [[nodiscard]] ChipEquipStatus SetChipSlot(int slotIndex, Inventory::ItemId itemId)
+    {
+        if (slotIndex < 0 || slotIndex >= Kimgane::Shared::Items::CHIP_SLOT_COUNT)
+            return ChipEquipStatus::InvalidSlot;
+
+        using Kimgane::Shared::Items::EquipStatus;
+        const auto status = mInventory.TrySetChip(slotIndex, itemId);
+        switch (status)
+        {
+        case EquipStatus::Success: return ChipEquipStatus::Success;
+        case EquipStatus::InvalidSlot: return ChipEquipStatus::InvalidSlot;
+        case EquipStatus::InvalidItem: return ChipEquipStatus::InvalidItem;
+        case EquipStatus::NotOwned:
+        case EquipStatus::InsufficientQuantity: return ChipEquipStatus::NotOwned;
+        case EquipStatus::PowerExceeded: return ChipEquipStatus::PowerExceeded;
+        }
+        return ChipEquipStatus::InvalidItem;
+    }
 
     [[nodiscard]] float GetMutation() const noexcept { return mMutation; }
 

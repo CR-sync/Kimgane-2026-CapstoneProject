@@ -28,7 +28,7 @@ std::shared_ptr<LunarTerrainRenderer> LunarTerrainRenderer::Create(Dx12Renderer&
             : (i < 6 || i == 9 ? DXGI_FORMAT_BC5_UNORM : DXGI_FORMAT_BC1_UNORM);
         if (desc.Format != expected || desc.MipLevels < 2)
             throw std::runtime_error("달 지형 DDS 텍스처의 포맷 또는 밉맵 단계가 서로 맞지 않습니다.");
-        terrain->mTextureHandles[i] = renderer.CreateTextureView(terrain->mTextures[i]->GetResource());
+        terrain->mTextureHandles[i] = renderer.CreateTextureView(*terrain->mTextures[i]);
     }
     const auto translation = Kimgane::Shared::World::TestMapSettings::TERRAIN_POSITION_M;
     for (unsigned int z = 0; z < map.GetLength() - 1; z += LunarRenderSettings::CHUNK_CELLS)
@@ -80,7 +80,7 @@ void LunarTerrainRenderer::Render(ID3D12GraphicsCommandList& commandList, const 
         const float dy = std::max(std::abs(cameraM.y - c.y) - e.y, 0.0F);
         const float dz = std::max(std::abs(cameraM.z - c.z) - e.z, 0.0F);
         const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-        chunk.lod = SelectTerrainLod(distance, chunk.lod);
+        chunk.lod = LunarRenderSettings::TERRAIN_LOD_ENABLED ? SelectTerrainLod(distance, chunk.lod) : 0U;
         constants.surface = {0, 0.95F, 0, 0};
         commandList.SetGraphicsRoot32BitConstants(RenderRootParameter::OBJECT,
             RenderRootParameter::OBJECT_CONSTANTS_32BIT_COUNT, &constants, 0);

@@ -4,6 +4,8 @@
 
 #include <d2d1_1helper.h>
 
+#include "../Camera/Camera.h"
+#include "../Gameplay/BarrierField.h"
 #include "../Scene/Scene.h"
 #include "../Terrain/LunarTerrainRenderer.h"
 #include "../UI/DamageNumber.h"
@@ -29,8 +31,10 @@ using Microsoft::WRL::ComPtr;
 constexpr wchar_t UI_FONT_DIRECTORY_PATH[] = L"Assets/Fonts/Paperlogy-1.001";
 constexpr wchar_t UI_FONT_FAMILY_NAME[] = L"Paperlogy";
 constexpr float D2D_DEFAULT_DPI = 96.0F;
-// UI 이미지는 화면에 작게(수십 px) 그려지므로, 큰 원본은 로드할 때 이 크기로 줄여서 메모리와 축소 품질을 챙김
-constexpr UINT UI_IMAGE_MAX_SIZE_PX = 128;
+// 이보다 큰 UI 이미지는 로드할 때 이 크기로 줄임 (너무 큰 원본이 들어왔을 때 메모리 보호용).
+// 인벤토리 패널처럼 화면에 크게(수백~천 px) 그리는 이미지가 있어서 원본 해상도를 유지하는 값으로 둠.
+// 작은 아이콘을 줄여 그리는 품질은 DrawBitmap의 HIGH_QUALITY_CUBIC 보간이 맡음.
+constexpr UINT UI_IMAGE_MAX_SIZE_PX = 2048;
 constexpr float MIN_PROJECTED_W = 0.0001F;
 // 카메라~체력바 사이에 벽/지형이 있는지 볼 때, 부동소수점 오차로 자기 발밑 지형에
 // 스스로 막힌 것처럼 오판하지 않도록 살짝 여유를 둠.
@@ -131,17 +135,18 @@ Dx12Renderer::~Dx12Renderer()
     }
 }
 
-void Dx12Renderer::Initialize(HWND windowHandle, UINT widthPx, UINT heightPx)
+void Dx12Renderer::Initialize(HWND windowHandle, UINT widthPx, UINT heightPx, float uiScale)
 {
     mWindowHandle = windowHandle;
     mWidthPx = widthPx;
     mHeightPx = heightPx;
+    mUiScale = uiScale > 0.0F ? uiScale : 1.0F;
 
     CreateDeviceResources();
     CreateSwapChain();
     CreateRenderTargetViews();
-    CreateDepthStencilView();
     CreateShaderResourceViewHeap();
+    CreateDepthStencilView();
     CreateDefaultTexture();
     CreateCommandObjects();
     CreatePipelineObjects();
@@ -256,6 +261,79 @@ void Dx12Renderer::BeginFrame()
     mCommandList->SetDescriptorHeaps(1, descriptorHeaps);
 }
 
+void Dx12Renderer::RenderSkybox(const Camera& camera, D3D12_GPU_DESCRIPTOR_HANDLE cubeTexture)
+{
+    // 시점의 이동을 빼고 회전과 렌즈만 사용해서 픽셀의 월드 방향을 복원한다.
+    DirectX::XMMATRIX viewRotation = camera.GetViewMatrix();
+    viewRotation.r[3] = DirectX::XMVectorSet(0.0F, 0.0F, 0.0F, 1.0F);
+    const DirectX::XMMATRIX clipToWorld =
+        DirectX::XMMatrixInverse(nullptr, viewRotation * camera.GetProjectionMatrix());
+    DirectX::XMFLOAT4X4 clipToWorldConstants;
+    DirectX::XMStoreFloat4x4(&clipToWorldConstants, clipToWorld);
+
+    mCommandList->SetPipelineState(mSkyboxPipelineState.Get());
+    mCommandList->SetGraphicsRoot32BitConstants(RenderRootParameter::SCENE,
+                                                RenderRootParameter::MATRIX_32BIT_COUNT,
+                                                &clipToWorldConstants,
+                                                0);
+    mCommandList->SetGraphicsRootDescriptorTable(RenderRootParameter::TEXTURE, cubeTexture);
+    mCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    mCommandList->DrawInstanced(3, 1, 0, 0);
+}
+
+void Dx12Renderer::RenderDetectionPulse(const Scene& scene,
+                                        std::span<const GameObject* const> targets, float opacity)
+{
+    if (targets.empty() || opacity <= 0.0F)
+        return;
+
+    mCommandList->OMSetRenderTargets(0, nullptr, FALSE, &mDetectionTargetDsv);
+    mCommandList->ClearDepthStencilView(mDetectionTargetDsv, D3D12_CLEAR_FLAG_DEPTH, 1.0F, 0, 0, nullptr);
+    mCommandList->SetPipelineState(mDetectionDepthPipeline.Get());
+    mCommandList->SetGraphicsRoot32BitConstants(RenderRootParameter::SCENE,
+                                                RenderRootParameter::MATRIX_32BIT_COUNT, &mViewProjection, 0);
+    for (const GameObject* target : targets)
+    {
+        const auto& mesh = target->GetMesh();
+        if (!mesh || mesh->GetPrimitiveTopology() != MeshPrimitiveTopology::TriangleList)
+            continue;
+        const auto world = scene.GetRenderWorldMatrix(*target);
+        mCommandList->SetGraphicsRoot32BitConstants(RenderRootParameter::OBJECT,
+                                                    RenderRootParameter::MATRIX_32BIT_COUNT, &world, 0);
+        mesh->Render(*mCommandList.Get());
+    }
+
+    auto rtvHandle = mRtvHeap->GetCPUDescriptorHandleForHeapStart();
+    rtvHandle.ptr += static_cast<SIZE_T>(mFrameIndex) * mRtvDescriptorSize;
+    mCommandList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
+    D3D12_RESOURCE_BARRIER barriers[2]{};
+    ID3D12Resource* depthResources[] = {mDepthStencil.Get(), mDetectionTargetDepth.Get()};
+    for (UINT i = 0; i < _countof(barriers); ++i)
+    {
+        barriers[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barriers[i].Transition.pResource = depthResources[i];
+        barriers[i].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barriers[i].Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        barriers[i].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    }
+    mCommandList->ResourceBarrier(_countof(barriers), barriers);
+
+    const DirectX::XMFLOAT4 pulseParams{opacity, 0.0F, 0.0F, 0.0F};
+    mCommandList->SetGraphicsRootSignature(mDetectionCompositeRootSignature.Get());
+    mCommandList->SetPipelineState(mDetectionCompositePipeline.Get());
+    mCommandList->SetGraphicsRootDescriptorTable(0, mDetectionDepthViews);
+    mCommandList->SetGraphicsRoot32BitConstants(1, 4, &pulseParams, 0);
+    mCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    mCommandList->DrawInstanced(3, 1, 0, 0);
+
+    for (auto& barrier : barriers)
+        std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+    mCommandList->ResourceBarrier(_countof(barriers), barriers);
+    const auto dsvHandle = mDsvHeap->GetCPUDescriptorHandleForHeapStart();
+    mCommandList->OMSetRenderTargets(1, &rtvHandle, FALSE, &dsvHandle);
+    mCommandList->SetGraphicsRootSignature(mRootSignature.Get());
+}
+
 void Dx12Renderer::RenderScene(const Scene& scene,
                                RenderPass pass,
                                bool includeText,
@@ -294,6 +372,26 @@ void Dx12Renderer::RenderScene(const Scene& scene,
         QueueHealthBarCommands(scene);
         QueueDamageNumberCommands(scene);
     }
+}
+
+void Dx12Renderer::RenderBarrierField(const BarrierFieldView& view)
+{
+    if (view.mesh == nullptr || view.texture.ptr == 0)
+    {
+        return;
+    }
+
+    // 월드 패스에서 설정한 카메라 상수와 깊이 버퍼를 그대로 사용합니다.
+    mCommandList->SetPipelineState(mBarrierFieldPipelineState.Get());
+    ObjectShaderConstants constants = {};
+    constants.world = view.world;
+    constants.baseColor.w = view.opacity;
+    constants.emission = view.impact;
+    mCommandList->SetGraphicsRoot32BitConstants(RenderRootParameter::OBJECT,
+                                                RenderRootParameter::OBJECT_CONSTANTS_32BIT_COUNT,
+                                                &constants, 0);
+    mCommandList->SetGraphicsRootDescriptorTable(RenderRootParameter::TEXTURE, view.texture);
+    view.mesh->Render(*mCommandList.Get());
 }
 
 void Dx12Renderer::EndFrame()
@@ -429,7 +527,7 @@ void Dx12Renderer::CreateRenderTargetViews()
 void Dx12Renderer::CreateDepthStencilView()
 {
     D3D12_DESCRIPTOR_HEAP_DESC dsvHeapDescription = {};
-    dsvHeapDescription.NumDescriptors = 1;
+    dsvHeapDescription.NumDescriptors = 2;
     dsvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
     dsvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     ThrowIfFailed(mDevice->CreateDescriptorHeap(&dsvHeapDescription, IID_PPV_ARGS(&mDsvHeap)));
@@ -447,7 +545,7 @@ void Dx12Renderer::CreateDepthStencilView()
     resourceDescription.Height = mHeightPx;
     resourceDescription.DepthOrArraySize = 1;
     resourceDescription.MipLevels = 1;
-    resourceDescription.Format = RenderSettings::DEPTH_STENCIL_FORMAT;
+    resourceDescription.Format = DXGI_FORMAT_R32_TYPELESS;
     resourceDescription.SampleDesc.Count = 1;
     resourceDescription.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     resourceDescription.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -464,7 +562,26 @@ void Dx12Renderer::CreateDepthStencilView()
                                                    &clearValue,
                                                    IID_PPV_ARGS(&mDepthStencil)));
 
-    mDevice->CreateDepthStencilView(mDepthStencil.Get(), nullptr, mDsvHeap->GetCPUDescriptorHandleForHeapStart());
+    ThrowIfFailed(mDevice->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_NONE,
+                                                   &resourceDescription, D3D12_RESOURCE_STATE_DEPTH_WRITE,
+                                                   &clearValue, IID_PPV_ARGS(&mDetectionTargetDepth)));
+
+    D3D12_DEPTH_STENCIL_VIEW_DESC dsvDescription{};
+    dsvDescription.Format = RenderSettings::DEPTH_STENCIL_FORMAT;
+    dsvDescription.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    const auto worldDsv = mDsvHeap->GetCPUDescriptorHandleForHeapStart();
+    mDetectionTargetDsv.ptr = worldDsv.ptr + mDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+    mDevice->CreateDepthStencilView(mDepthStencil.Get(), &dsvDescription, worldDsv);
+    mDevice->CreateDepthStencilView(mDetectionTargetDepth.Get(), &dsvDescription, mDetectionTargetDsv);
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC srvDescription{};
+    srvDescription.Format = DXGI_FORMAT_R32_FLOAT;
+    srvDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srvDescription.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srvDescription.Texture2D.MipLevels = 1;
+    // 두 깊이 SRV를 연속 배치해 합성 패스에서 한 테이블로 바인딩한다.
+    mDetectionDepthViews = CreateShaderResourceView(*mDepthStencil.Get(), srvDescription);
+    (void)CreateShaderResourceView(*mDetectionTargetDepth.Get(), srvDescription);
 }
 
 void Dx12Renderer::CreateShaderResourceViewHeap()
@@ -481,7 +598,7 @@ void Dx12Renderer::CreateShaderResourceViewHeap()
 void Dx12Renderer::CreateDefaultTexture()
 {
     mDefaultTexture = Texture::CreateWhite1x1(*mDevice.Get(), *mCommandQueue.Get());
-    mDefaultTextureGpuHandle = CreateTextureView(mDefaultTexture->GetResource());
+    mDefaultTextureGpuHandle = CreateTextureView(*mDefaultTexture);
 }
 
 D3D12_GPU_DESCRIPTOR_HANDLE Dx12Renderer::GetDefaultTextureGpuHandle() const noexcept
@@ -489,7 +606,37 @@ D3D12_GPU_DESCRIPTOR_HANDLE Dx12Renderer::GetDefaultTextureGpuHandle() const noe
     return mDefaultTextureGpuHandle;
 }
 
-D3D12_GPU_DESCRIPTOR_HANDLE Dx12Renderer::CreateTextureView(ID3D12Resource& textureResource)
+D3D12_GPU_DESCRIPTOR_HANDLE Dx12Renderer::CreateTextureView(const Texture& texture)
+{
+    ID3D12Resource& textureResource = texture.GetResource();
+    const D3D12_RESOURCE_DESC resourceDescription = textureResource.GetDesc();
+    const bool isCubeMap = texture.IsCubeMap();
+    if (resourceDescription.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+        resourceDescription.DepthOrArraySize != (isCubeMap ? 6 : 1) ||
+        (isCubeMap && resourceDescription.Width != resourceDescription.Height))
+    {
+        throw std::runtime_error("SRV는 2D 텍스처 또는 단일 큐브맵만 지원합니다.");
+    }
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC srvDescription = {};
+    srvDescription.Format = resourceDescription.Format;
+    srvDescription.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    if (isCubeMap)
+    {
+        srvDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+        srvDescription.TextureCube.MipLevels = resourceDescription.MipLevels;
+    }
+    else
+    {
+        srvDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srvDescription.Texture2D.MipLevels = resourceDescription.MipLevels;
+    }
+
+    return CreateShaderResourceView(textureResource, srvDescription);
+}
+
+D3D12_GPU_DESCRIPTOR_HANDLE Dx12Renderer::CreateShaderResourceView(
+    ID3D12Resource& resource, const D3D12_SHADER_RESOURCE_VIEW_DESC& description)
 {
     if (mSrvDescriptorCount >= RenderSettings::MAX_TEXTURE_DESCRIPTORS)
     {
@@ -497,19 +644,9 @@ D3D12_GPU_DESCRIPTOR_HANDLE Dx12Renderer::CreateTextureView(ID3D12Resource& text
     }
 
     const UINT slotIndex = mSrvDescriptorCount++;
-
-    D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = mSrvHeap->GetCPUDescriptorHandleForHeapStart();
+    auto cpuHandle = mSrvHeap->GetCPUDescriptorHandleForHeapStart();
     cpuHandle.ptr += static_cast<SIZE_T>(slotIndex) * mSrvDescriptorSize;
-
-    const D3D12_RESOURCE_DESC resourceDescription = textureResource.GetDesc();
-
-    D3D12_SHADER_RESOURCE_VIEW_DESC srvDescription = {};
-    srvDescription.Format = resourceDescription.Format;
-    srvDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    srvDescription.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    srvDescription.Texture2D.MipLevels = resourceDescription.MipLevels;
-
-    mDevice->CreateShaderResourceView(&textureResource, &srvDescription, cpuHandle);
+    mDevice->CreateShaderResourceView(&resource, &description, cpuHandle);
 
     D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = mSrvHeap->GetGPUDescriptorHandleForHeapStart();
     gpuHandle.ptr += static_cast<UINT64>(slotIndex) * mSrvDescriptorSize;
@@ -668,7 +805,19 @@ void Dx12Renderer::CreatePipelineObjects()
 
     ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&pipelineStateDescription, IID_PPV_ARGS(&mPipelineState)));
 
+    constexpr wchar_t skyboxShaderPath[] = L"Assets/Shaders/Skybox.hlsl";
+    const auto skyboxVertexShader = ShaderCompiler::CompileFromFile(skyboxShaderPath, "VSMain", "vs_5_0");
+    const auto skyboxPixelShader = ShaderCompiler::CompileFromFile(skyboxShaderPath, "PSMain", "ps_5_0");
+    auto skyboxPipelineDescription = pipelineStateDescription;
+    skyboxPipelineDescription.InputLayout = {};
+    skyboxPipelineDescription.VS = {skyboxVertexShader->GetBufferPointer(), skyboxVertexShader->GetBufferSize()};
+    skyboxPipelineDescription.PS = {skyboxPixelShader->GetBufferPointer(), skyboxPixelShader->GetBufferSize()};
+    skyboxPipelineDescription.DepthStencilState.DepthEnable = FALSE;
+    skyboxPipelineDescription.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&skyboxPipelineDescription, IID_PPV_ARGS(&mSkyboxPipelineState)));
+
     const auto terrainPixelShader = ShaderCompiler::CompileFromFile(L"Assets/Shaders/LunarTerrain.hlsl", "PSTerrain", "ps_5_0");
+    CreateDetectionPulsePipelines(pipelineStateDescription);
     auto terrainPipelineDescription = pipelineStateDescription;
     terrainPipelineDescription.PS = {terrainPixelShader->GetBufferPointer(), terrainPixelShader->GetBufferSize()};
     ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&terrainPipelineDescription, IID_PPV_ARGS(&mTerrainPipelineState)));
@@ -695,6 +844,15 @@ void Dx12Renderer::CreatePipelineObjects()
     overlayBlendDescription.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
     overlayBlendDescription.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 
+    const auto barrierPixelShader = ShaderCompiler::CompileFromFile(L"Assets/Shaders/BarrierField.hlsl", "PSBarrier", "ps_5_0");
+    auto barrierPipelineDescription = pipelineStateDescription;
+    barrierPipelineDescription.PS = {barrierPixelShader->GetBufferPointer(), barrierPixelShader->GetBufferSize()};
+    barrierPipelineDescription.BlendState = overlayBlendDescription;
+    barrierPipelineDescription.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    barrierPipelineDescription.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&barrierPipelineDescription,
+                                                        IID_PPV_ARGS(&mBarrierFieldPipelineState)));
+
     D3D12_DEPTH_STENCIL_DESC overlayDepthStencilDescription = depthStencilDescription;
     overlayDepthStencilDescription.DepthEnable = FALSE;
     overlayDepthStencilDescription.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
@@ -711,6 +869,55 @@ void Dx12Renderer::CreatePipelineObjects()
     mViewport.MaxDepth = 1.0F;
 
     mScissorRect = {0, 0, static_cast<LONG>(mWidthPx), static_cast<LONG>(mHeightPx)};
+}
+
+void Dx12Renderer::CreateDetectionPulsePipelines(const D3D12_GRAPHICS_PIPELINE_STATE_DESC& worldPipeline)
+{
+    auto depthPipeline = worldPipeline;
+    depthPipeline.NumRenderTargets = 0;
+    depthPipeline.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
+    depthPipeline.PS = {};
+    ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&depthPipeline, IID_PPV_ARGS(&mDetectionDepthPipeline)));
+
+    D3D12_DESCRIPTOR_RANGE depthRange{};
+    depthRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    depthRange.NumDescriptors = 2;
+    D3D12_ROOT_PARAMETER parameters[2]{};
+    parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    parameters[0].DescriptorTable = {1, &depthRange};
+    parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    parameters[1].Constants.Num32BitValues = 4;
+    parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_ROOT_SIGNATURE_DESC signatureDescription{};
+    signatureDescription.NumParameters = _countof(parameters);
+    signatureDescription.pParameters = parameters;
+
+    ComPtr<ID3DBlob> signature;
+    ThrowIfFailed(D3D12SerializeRootSignature(&signatureDescription, D3D_ROOT_SIGNATURE_VERSION_1,
+                                             &signature, nullptr));
+    ThrowIfFailed(mDevice->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(),
+                                               IID_PPV_ARGS(&mDetectionCompositeRootSignature)));
+
+    constexpr wchar_t SHADER_PATH[] = L"Assets/Shaders/DetectionPulse.hlsl";
+    const auto vertexShader = ShaderCompiler::CompileFromFile(SHADER_PATH, "VSMain", "vs_5_0");
+    const auto pixelShader = ShaderCompiler::CompileFromFile(SHADER_PATH, "PSMain", "ps_5_0");
+    auto compositePipeline = worldPipeline;
+    compositePipeline.pRootSignature = mDetectionCompositeRootSignature.Get();
+    compositePipeline.InputLayout = {};
+    compositePipeline.VS = {vertexShader->GetBufferPointer(), vertexShader->GetBufferSize()};
+    compositePipeline.PS = {pixelShader->GetBufferPointer(), pixelShader->GetBufferSize()};
+    compositePipeline.DSVFormat = DXGI_FORMAT_UNKNOWN;
+    compositePipeline.DepthStencilState.DepthEnable = FALSE;
+    compositePipeline.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    auto& blend = compositePipeline.BlendState.RenderTarget[0];
+    blend.BlendEnable = TRUE;
+    blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    blend.SrcBlendAlpha = D3D12_BLEND_ZERO;
+    blend.DestBlendAlpha = D3D12_BLEND_ONE;
+    ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&compositePipeline,
+                                                       IID_PPV_ARGS(&mDetectionCompositePipeline)));
 }
 
 void Dx12Renderer::CreateTextOverlayResources()
@@ -758,11 +965,16 @@ void Dx12Renderer::CreateTextOverlayResources()
     D3D11_RESOURCE_FLAGS d3d11Flags = {};
     d3d11Flags.BindFlags = D3D11_BIND_RENDER_TARGET;
 
+    // D2D DPI를 화면 배율에 맞춤(150%면 144). 그러면 D2D 좌표·글자 크기를 UI 좌표(100% 기준)로 넘겨도
+    // D2D가 실제 픽셀로 늘려 선명하게 그림. 투영 좌표도 UI 좌표로 계산함(GetUiWidthPx).
+    // 좌표 변환은 디바이스 컨텍스트의 DPI가 정하므로 SetDpi가 필요함 (대상 비트맵 DPI만으로는 바뀌지 않음).
+    const float targetDpi = D2D_DEFAULT_DPI * mUiScale;
+    mD2dContext->SetDpi(targetDpi, targetDpi);
     const D2D1_BITMAP_PROPERTIES1 bitmapProperties =
         D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
                                 D2D1::PixelFormat(DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_PREMULTIPLIED),
-                                D2D_DEFAULT_DPI,
-                                D2D_DEFAULT_DPI);
+                                targetDpi,
+                                targetDpi);
 
     for (UINT frame = 0; frame < FRAME_COUNT; ++frame)
     {
@@ -878,8 +1090,8 @@ DirectX::XMFLOAT4 Dx12Renderer::BuildTextRectPx(const DirectX::XMFLOAT4X4& rende
     const DirectX::XMMATRIX world = DirectX::XMLoadFloat4x4(&renderWorld);
     const DirectX::XMMATRIX viewProjection = DirectX::XMLoadFloat4x4(&mViewProjection);
 
-    float leftPx = static_cast<float>(mWidthPx);
-    float topPx = static_cast<float>(mHeightPx);
+    float leftPx = GetUiWidthPx();
+    float topPx = GetUiHeightPx();
     float rightPx = 0.0F;
     float bottomPx = 0.0F;
 
@@ -897,8 +1109,8 @@ DirectX::XMFLOAT4 Dx12Renderer::BuildTextRectPx(const DirectX::XMFLOAT4X4& rende
 
         const float ndcX = DirectX::XMVectorGetX(clipCorner) / projectedW;
         const float ndcY = DirectX::XMVectorGetY(clipCorner) / projectedW;
-        const float pixelX = (ndcX * 0.5F + 0.5F) * static_cast<float>(mWidthPx);
-        const float pixelY = (0.5F - ndcY * 0.5F) * static_cast<float>(mHeightPx);
+        const float pixelX = (ndcX * 0.5F + 0.5F) * GetUiWidthPx();
+        const float pixelY = (0.5F - ndcY * 0.5F) * GetUiHeightPx();
 
         leftPx = std::min(leftPx, pixelX);
         topPx = std::min(topPx, pixelY);
@@ -933,8 +1145,8 @@ bool Dx12Renderer::TryProjectWorldToScreenPx(const DirectX::XMFLOAT3& worldPosit
 
     const float ndcX = DirectX::XMVectorGetX(clipPoint) / projectedW;
     const float ndcY = DirectX::XMVectorGetY(clipPoint) / projectedW;
-    outPx.x = (ndcX * 0.5F + 0.5F) * static_cast<float>(mWidthPx);
-    outPx.y = (0.5F - ndcY * 0.5F) * static_cast<float>(mHeightPx);
+    outPx.x = (ndcX * 0.5F + 0.5F) * GetUiWidthPx();
+    outPx.y = (0.5F - ndcY * 0.5F) * GetUiHeightPx();
     return true;
 }
 
@@ -986,6 +1198,17 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
 
         const DirectX::XMFLOAT3 baseWorldM = view.footPositionM;
 
+        DirectX::XMFLOAT3 anchorWorldM = baseWorldM;
+        anchorWorldM.y += healthBar->GetDisplayHeightOffsetM();
+
+        // 너무 먼 적은 체력바를 그리지 않음. 비용이 큰 가림 판정(Raycast)보다 먼저 거름.
+        const float distanceM = DirectX::XMVectorGetX(DirectX::XMVector3Length(
+            DirectX::XMVectorSubtract(DirectX::XMLoadFloat3(&anchorWorldM), DirectX::XMLoadFloat3(&mCameraPositionM))));
+        if (distanceM > RenderSettings::HEALTH_BAR_MAX_VISIBLE_DISTANCE_M)
+        {
+            continue;
+        }
+
         DirectX::XMFLOAT3 visibilityWorldM = baseWorldM;
         visibilityWorldM.y += healthBar->GetVisibilityHeightOffsetM();
 
@@ -996,9 +1219,6 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
             continue;
         }
 
-        DirectX::XMFLOAT3 anchorWorldM = baseWorldM;
-        anchorWorldM.y += healthBar->GetDisplayHeightOffsetM();
-
         DirectX::XMFLOAT2 anchorPx = {};
         if (!TryProjectWorldToScreenPx(anchorWorldM, anchorPx))
         {
@@ -1008,6 +1228,7 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
         HealthBarDrawCommand command = {};
         command.centerPx = anchorPx;
         command.hpRatio = healthBar->GetHpRatio();
+        command.sizeScale = ComputeHealthBarSizeScale(distanceM);
         mHealthBarDrawCommands.push_back(command);
     }
 }
@@ -1040,7 +1261,7 @@ void Dx12Renderer::QueueDamageNumberCommands(const Scene& scene)
         command.rectPx = {anchorPx.x - halfWidthPx, anchorPx.y - halfHeightPx,
                           anchorPx.x + halfWidthPx, anchorPx.y + halfHeightPx};
         if (command.rectPx.z <= 0.0F || command.rectPx.w <= 0.0F ||
-            command.rectPx.x >= static_cast<float>(mWidthPx) || command.rectPx.y >= static_cast<float>(mHeightPx))
+            command.rectPx.x >= GetUiWidthPx() || command.rectPx.y >= GetUiHeightPx())
         {
             continue;
         }
@@ -1215,8 +1436,8 @@ void Dx12Renderer::DrawUiCommands()
 
 void Dx12Renderer::DrawCrosshair()
 {
-    const float centerX = static_cast<float>(mWidthPx) * 0.5F;
-    const float centerY = static_cast<float>(mHeightPx) * 0.5F;
+    const float centerX = GetUiWidthPx() * 0.5F;
+    const float centerY = GetUiHeightPx() * 0.5F;
 
     ComPtr<ID2D1SolidColorBrush> brush;
     ThrowIfFailed(mD2dContext->CreateSolidColorBrush(ToD2DColor(RenderSettings::CROSSHAIR_COLOR), &brush));
@@ -1227,6 +1448,20 @@ void Dx12Renderer::DrawCrosshair()
     mD2dContext->DrawLine({centerX, centerY - RenderSettings::CROSSHAIR_SIZE_PX},
                           {centerX, centerY + RenderSettings::CROSSHAIR_SIZE_PX}, brush.Get(),
                           RenderSettings::CROSSHAIR_THICKNESS_PX);
+}
+
+float Dx12Renderer::ComputeHealthBarSizeScale(float distanceM) noexcept
+{
+    using namespace RenderSettings;
+
+    // FULL_SIZE 거리에서 1, MAX_VISIBLE 거리에서 MIN_SCALE이 되도록 선형 보간
+    const float fadeRangeM = HEALTH_BAR_MAX_VISIBLE_DISTANCE_M - HEALTH_BAR_FULL_SIZE_DISTANCE_M;
+    if (fadeRangeM <= 0.0F)
+    {
+        return 1.0F;
+    }
+    const float t = std::clamp((distanceM - HEALTH_BAR_FULL_SIZE_DISTANCE_M) / fadeRangeM, 0.0F, 1.0F);
+    return 1.0F + (HEALTH_BAR_MIN_SCALE - 1.0F) * t;
 }
 
 void Dx12Renderer::DrawHealthBars()
@@ -1242,11 +1477,12 @@ void Dx12Renderer::DrawHealthBars()
     ComPtr<ID2D1SolidColorBrush> fillBrush;
     ThrowIfFailed(mD2dContext->CreateSolidColorBrush(ToD2DColor(RenderSettings::HEALTH_BAR_FILL_COLOR), &fillBrush));
 
-    const float halfWidthPx = RenderSettings::HEALTH_BAR_WIDTH_PX * 0.5F;
-    const float halfHeightPx = RenderSettings::HEALTH_BAR_HEIGHT_PX * 0.5F;
-
     for (const HealthBarDrawCommand& command : mHealthBarDrawCommands)
     {
+        const float widthPx = RenderSettings::HEALTH_BAR_WIDTH_PX * command.sizeScale;
+        const float halfWidthPx = widthPx * 0.5F;
+        const float halfHeightPx = RenderSettings::HEALTH_BAR_HEIGHT_PX * command.sizeScale * 0.5F;
+
         const D2D1_RECT_F backgroundRect = D2D1::RectF(command.centerPx.x - halfWidthPx,
                                                        command.centerPx.y - halfHeightPx,
                                                        command.centerPx.x + halfWidthPx,
@@ -1255,7 +1491,7 @@ void Dx12Renderer::DrawHealthBars()
 
         if (command.hpRatio > 0.0F)
         {
-            const float fillWidthPx = RenderSettings::HEALTH_BAR_WIDTH_PX * command.hpRatio;
+            const float fillWidthPx = widthPx * command.hpRatio;
             const D2D1_RECT_F fillRect = D2D1::RectF(command.centerPx.x - halfWidthPx,
                                                      command.centerPx.y - halfHeightPx,
                                                      command.centerPx.x - halfWidthPx + fillWidthPx,

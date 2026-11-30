@@ -67,7 +67,7 @@ void PlayerHud::Queue(Dx12Renderer& renderer, const PlayerHudState& state) const
     using namespace PlayerHudSettings;
 
     // 아래에서부터 한 줄씩 위로 쌓음
-    const float firstRowBottomPx = static_cast<float>(renderer.GetHeightPx()) - SCREEN_MARGIN_PX;
+    const float firstRowBottomPx = renderer.GetUiHeightPx() - SCREEN_MARGIN_PX;
     const float rowStepPx = STATUS_ROW_HEIGHT_PX + STATUS_ROW_GAP_PX;
     QueueHpRow(renderer, state, firstRowBottomPx);
     QueueMutationRow(renderer, state, firstRowBottomPx - rowStepPx);
@@ -129,8 +129,8 @@ void PlayerHud::QueueQuickSlots(Dx12Renderer& renderer, const PlayerHudState& st
 {
     using namespace PlayerHudSettings;
 
-    const float screenWidthPx = static_cast<float>(renderer.GetWidthPx());
-    const float screenHeightPx = static_cast<float>(renderer.GetHeightPx());
+    const float screenWidthPx = renderer.GetUiWidthPx();
+    const float screenHeightPx = renderer.GetUiHeightPx();
     const float totalWidthPx =
         QUICK_SLOT_SIZE_PX * QUICK_SLOT_COUNT + QUICK_SLOT_GAP_PX * static_cast<float>(QUICK_SLOT_COUNT - 1);
     const float startLeftPx = (screenWidthPx - totalWidthPx) * 0.5F;
@@ -144,6 +144,7 @@ void PlayerHud::QueueQuickSlots(Dx12Renderer& renderer, const PlayerHudState& st
         const QuickSlotState& slot = state.quickSlots[static_cast<size_t>(slotIndex)];
         const float leftPx = startLeftPx + (QUICK_SLOT_SIZE_PX + QUICK_SLOT_GAP_PX) * static_cast<float>(slotIndex);
         const float rightPx = leftPx + QUICK_SLOT_SIZE_PX;
+        const bool isChip = Kimgane::Shared::Items::GetItemChipPowerCost(slot.itemId) > 0;
         const bool isSelected = slotIndex == state.selectedQuickSlotIndex;
 
         // 1) 슬롯 틀 (선택된 칸은 청록 테두리 버전)
@@ -154,13 +155,14 @@ void PlayerHud::QueueQuickSlots(Dx12Renderer& renderer, const PlayerHudState& st
         const bool hasQuantity = slot.itemId != ItemId::None;
         if (slot.iconPath != nullptr)
         {
-            const float opacity = hasQuantity && slot.quantity > 0 ? 1.0F : QUICK_SLOT_UNAVAILABLE_OPACITY;
+            const bool isAvailable = hasQuantity && slot.quantity > 0 && (!isChip || slot.chipEquipped);
+            const float opacity = isAvailable ? 1.0F : QUICK_SLOT_UNAVAILABLE_OPACITY;
             renderer.QueueUiImage(slot.iconPath,
                                   {leftPx + iconInsetPx, topPx + iconInsetPx, rightPx - iconInsetPx, bottomPx - iconInsetPx},
                                   opacity);
         }
 
-        // 3) 왼쪽 위 슬롯 번호(1~5)
+        // 3) 왼쪽 위 슬롯 번호(1~5). Q와 E는 장착 칩의 별도 발동 키입니다.
         renderer.QueueUiText(std::to_wstring(slotIndex + 1),
                              {leftPx + textInsetPx, topPx + textInsetPx * 0.6F, rightPx, bottomPx}, QUICK_SLOT_TEXT_COLOR,
                              QUICK_SLOT_KEY_FONT_SIZE_DIP, ALIGN_LEFT, ALIGN_TOP);
@@ -185,12 +187,12 @@ void PlayerHud::QueueInteractionPrompt(Dx12Renderer& renderer, const PlayerHudSt
     }
 
     // 퀵슬롯 바로 위 가운데에 [배경 → 테두리 → 글자]
-    const float screenWidthPx = static_cast<float>(renderer.GetWidthPx());
-    const float quickSlotTopPx = static_cast<float>(renderer.GetHeightPx()) - SCREEN_MARGIN_PX - QUICK_SLOT_SIZE_PX;
+    const float screenWidthPx = renderer.GetUiWidthPx();
+    const float quickSlotTopPx = renderer.GetUiHeightPx() - SCREEN_MARGIN_PX - QUICK_SLOT_SIZE_PX;
     const float bottomPx = quickSlotTopPx - INTERACTION_PROMPT_GAP_ABOVE_QUICK_SLOT_PX;
-    const float leftPx = (screenWidthPx - INTERACTION_PROMPT_WIDTH_PX) * 0.5F;
+    const float leftPx = (screenWidthPx - state.interactionPromptWidthPx) * 0.5F;
     const DirectX::XMFLOAT4 rectPx = {leftPx, bottomPx - INTERACTION_PROMPT_HEIGHT_PX,
-                                      leftPx + INTERACTION_PROMPT_WIDTH_PX, bottomPx};
+                                      leftPx + state.interactionPromptWidthPx, bottomPx};
 
     renderer.QueueUiFillRect(rectPx, INTERACTION_PROMPT_BACKGROUND_COLOR);
     renderer.QueueUiStrokeRect(rectPx, INTERACTION_PROMPT_BORDER_COLOR, 1.0F);

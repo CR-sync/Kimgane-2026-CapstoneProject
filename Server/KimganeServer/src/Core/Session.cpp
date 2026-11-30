@@ -84,6 +84,21 @@ void Session::SendOpenItemBoxResult(int objectId, OpenItemBoxStatus status,
     DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
 }
 
+void Session::SendChipSlotResult(const Player& player, std::uint32_t requestId, ChipEquipStatus status)
+{
+    S2C_SetChipSlotResult packet{};
+    packet.size = sizeof(packet);
+    packet.type = S2C_SET_CHIP_SLOT_RESULT;
+    packet.requestId = requestId;
+    packet.status = status;
+
+    const auto& chips = player.GetEquippedChips();
+    for (int i = 0; i < Kimgane::Shared::Items::CHIP_SLOT_COUNT; ++i)
+        packet.chips[i] = chips[i];
+
+    DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
+}
+
 void Session::SendLoginSuccess()
 {
     S2C_LoginResult loginResultPacket;
@@ -108,6 +123,44 @@ void Session::SendAvatarInfo(const Player& player)
     //디버깅용
     // std::cout << "[Mutation SEND] S2C_AVATAR_INFO playerId=" << packet.playerId
     //           << " value=" << packet.mutation << std::endl;
+    DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
+}
+
+void Session::SendInventoryState(const Player& player)
+{
+    using ItemId = Inventory::ItemId;
+    // 패킷에는 현재 정의된 아이템 8종을 모두 담음
+    constexpr ItemId itemIds[] = {
+        ItemId::HpPotion, ItemId::Chip, ItemId::Armor, ItemId::PuriSyringe,
+        ItemId::Helmet, ItemId::LowerBodyArmor, ItemId::AssaultRifle, ItemId::DetectionChip
+    };
+    S2C_InventoryState packet{};
+    // 아이템을 추가할 때 전송 목록과 패킷 배열 크기를 함께 수정하도록 확인함
+    static_assert(sizeof(packet.items) / sizeof(packet.items[0]) == sizeof(itemIds) / sizeof(itemIds[0]));
+    packet.size = sizeof(packet);
+    packet.type = S2C_INVENTORY_STATE;
+    const auto& inventory = player.GetInventory();
+    // 미보유 아이템도 수량 0으로 담아 클라의 기존 목록을 초기화할 수 있게 함
+    for (std::size_t i = 0; i < sizeof(itemIds) / sizeof(itemIds[0]); ++i)
+        packet.items[i] = {itemIds[i], inventory.GetQuantity(itemIds[i])};
+    // 보유 수량만으로는 장착 여부를 알 수 없어 슬롯별 장착 ID도 함께 담음
+    for (std::size_t i = 0; i < inventory.GetEquipment().size(); ++i)
+        packet.equipment[i] = inventory.GetEquipment()[i];
+    for (std::size_t i = 0; i < inventory.GetChips().size(); ++i)
+        packet.chips[i] = inventory.GetChips()[i];
+    // 이 세션의 클라이언트에게만 전송함
+    DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
+}
+
+void Session::SendSetEquippedResult(const C2S_SetEquipped& request, Kimgane::Shared::Items::EquipStatus status)
+{
+    S2C_SetEquippedResult packet{};
+    packet.size = sizeof(packet);
+    packet.type = S2C_SET_EQUIPPED_RESULT;
+    packet.target = request.target;
+    packet.slotIndex = request.slotIndex;
+    packet.itemId = request.itemId;
+    packet.status = status;
     DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
 }
 

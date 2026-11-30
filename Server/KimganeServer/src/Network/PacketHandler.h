@@ -12,6 +12,7 @@ public:
 
 private:
     static void HandleOpenItemBox(Server& server, Session* session, unsigned char* packet);
+    static void HandleSetChipSlot(Session* session, Player& player, unsigned char* packet);
 
     static void HandleLogin(Server& server, Session* session, Player& player, unsigned char* packet);
 

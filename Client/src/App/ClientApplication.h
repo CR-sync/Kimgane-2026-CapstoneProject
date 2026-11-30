@@ -1,12 +1,14 @@
 #pragma once
 
 #include "GameClock.h"
+#include "WindowSettings.h"
 #include "../Input/InputManager.h"
 #include "../Network/NetworkManager.h"
 #include "../Rendering/Dx12Renderer.h"
 #include "../Scene/GameScene.h"
 #include "../Scene/SettingsOverlayScene.h"
 #include "../Scene/TitleScene.h"
+#include "../UI/InventoryUi.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -58,6 +60,12 @@ private:
     void EnterOnlineGameScene();
     void OpenSettingsOverlay();
     void CloseSettingsOverlay();
+    // 인벤토리를 여닫으면서 게임 조작 입력 차단·커서 표시도 같이 바꿈
+    void SetInventoryOpen(bool isOpen);
+    // 인벤토리에서 누른 사용·장착·해제 요청을 서버로 보내고, 장착 결과 큐를 비움
+    void SendInventoryRequests();
+    // 게임 씬에서 I(열기/닫기)·ESC(인벤토리 닫기 또는 설정창) 처리. 이번 프레임 씬 갱신을 건너뛰어야 하면 false.
+    [[nodiscard]] bool HandleGameSceneUiInput();
     [[nodiscard]] float GetCameraAspectRatio() const noexcept;
     void SyncCameraToScene();
     [[nodiscard]] int RunMessageLoop();
@@ -80,6 +88,10 @@ private:
     static LRESULT CALLBACK WindowProc(HWND windowHandle, UINT message, WPARAM wParam, LPARAM lParam);
 
     HWND mWindowHandle = nullptr;
+    // 실제 창 안쪽 크기(물리 픽셀)와 UI 배율. InitializeWindow에서 화면 배율로 정함.
+    UINT mClientWidthPx = WindowSettings::DEFAULT_CLIENT_WIDTH_PX;
+    UINT mClientHeightPx = WindowSettings::DEFAULT_CLIENT_HEIGHT_PX;
+    float mUiScale = 1.0F;
     GameClock mGameClock;
     InputManager mInputManager;
     NetworkManager mNetwork;
@@ -103,7 +115,12 @@ private:
     std::shared_ptr<Mesh> mPurifierMesh;
     std::shared_ptr<Texture> mPurifierTexture;
     D3D12_GPU_DESCRIPTOR_HANDLE mPurifierTextureGpuHandle = {};
+    std::shared_ptr<Mesh> mBarrierFieldMesh;
+    std::shared_ptr<Texture> mBarrierFieldTexture;
+    D3D12_GPU_DESCRIPTOR_HANDLE mBarrierFieldTextureGpuHandle = {};
     std::shared_ptr<LunarTerrainRenderer> mLunarTerrain;
+    std::shared_ptr<Texture> mSkyboxTexture;
+    D3D12_GPU_DESCRIPTOR_HANDLE mSkyboxTextureGpuHandle = {};
     std::shared_ptr<Mesh> mUiMesh;
     std::shared_ptr<TerrainHeightMap> mTerrainHeightMap;
     TitleScene mTitleScene;
@@ -111,6 +128,7 @@ private:
     std::unique_ptr<GameScene> mActiveGameScene;
     Dx12Renderer mRenderer;
     PlayerHud mPlayerHud;
+    InventoryUi mInventoryUi;
     ActiveSceneType mActiveSceneType = ActiveSceneType::Title;
     bool mSettingsOverlayVisible = false;
     bool mShowFpsInWindowTitle = true;

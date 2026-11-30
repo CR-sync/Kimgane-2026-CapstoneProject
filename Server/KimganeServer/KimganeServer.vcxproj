@@ -177,6 +177,7 @@
     <ClCompile Include="src\Core\Server.cpp" />
     <ClCompile Include="src\Core\Session.cpp" />
     <ClCompile Include="src\Main.cpp" />
+    <ClCompile Include="src\Items\Inventory.cpp" />
     <ClCompile Include="src\Network\PacketHandler.cpp" />
     <ClCompile Include="src\NPC\Npc.cpp" />
     <ClCompile Include="src\Npc\NpcHitDetection.cpp" />

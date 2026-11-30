@@ -14,9 +14,11 @@
 #include "../../Shared/Geometry/CollisionBoxLoader.h"
 #include "../../Shared/Items/ItemBoxSettings.h"
 #include "../../Shared/Physics/CharacterMovementWorld.h"
+#include "../../Shared/Physics/RaycastQueries.h"
 
 #include <DirectXMath.h>
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -27,6 +29,16 @@ namespace
 {
 namespace SharedPhysics = Kimgane::Shared::Physics;
 namespace MapSettings = Kimgane::Shared::World::TestMapSettings;
+namespace Raycast = SharedPhysics::RaycastQueries;
+using Kimgane::Shared::Items::ItemId;
+constexpr int LOCAL_PULSE_TARGET_ID = -2;
+constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
+
+constexpr float BARRIER_HEIGHT_M = 1.12F;
+constexpr float BARRIER_FORWARD_OFFSET_M = 0.72F;
+// 정면의 스캔 시험 벽은 3m에 둡니다. 방벽 시험탄은 그 벽 앞에서 시작합니다.
+constexpr float TEST_SHOT_RANGE_M = 2.4F;
+constexpr float TEST_SHOT_RESULT_SECONDS = 1.4F;
 } // namespace
 
 void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
@@ -44,6 +56,8 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
                       D3D12_GPU_DESCRIPTOR_HANDLE mutationPlayerTextureGpuHandle, // 중간 변이 플레이어 텍스처 SRV 핸들
                       std::shared_ptr<Mesh> purifierMesh,          // 정화기 메쉬
                       D3D12_GPU_DESCRIPTOR_HANDLE purifierTextureGpuHandle, // 정화기 텍스처 SRV 핸들
+                      std::shared_ptr<Mesh> barrierFieldMesh,
+                      D3D12_GPU_DESCRIPTOR_HANDLE barrierFieldTexture,
                       std::shared_ptr<LunarTerrainRenderer> terrainRenderer,
                       std::shared_ptr<const TerrainHeightMap> terrainHeightMap,
                       const InputManager& inputManager,
@@ -54,6 +68,8 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     {
         throw std::invalid_argument("GameScene에 지형 높이 데이터가 없습니다.");
     }
+    mDetectionPulse.Reset();
+    mDetectionTestTarget = nullptr;
     Clear();
     mColliderDebugDraw.Initialize(device, terrainHeightMap, ToXMFloat3(MapSettings::TERRAIN_POSITION_M));
     mNetworkManager = &networkManager;
@@ -80,8 +96,16 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     networkObjectAssets.itemBoxTextureGpuHandle = itemBoxTextureGpuHandle;
     networkObjectAssets.itemBoxCollisionBoxes =
         Kimgane::Shared::Geometry::CollisionBoxLoader::Load(Kimgane::Shared::Items::ItemBoxAssetSettings::COLLISION_PATH);
+    if (!UsesNetworkInput())
+    {
+        BuildDetectionPulseTest(cubeMesh, networkObjectAssets);
+    }
     mNetworkObjects.Reset(*this, networkManager, mMapCollision.GetWorld(), std::move(networkObjectAssets));
     mInteraction.Reset(inputManager, networkManager, mMapCollision, mNetworkObjects);
+    mBarrierField.Reset(std::move(barrierFieldMesh), barrierFieldTexture);
+    mBarrierTestResult = nullptr;
+    mBarrierTestResultRemainingSec = 0.0F;
+    mLocalChips.fill(ItemId::None);
 
     DirectionalLight& light = GetDirectionalLight();
     light.SetDirection({0.65F, -0.8F, 0.45F});
@@ -121,6 +145,94 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     mPhysicsClock.Reset();
 }
 
+void GameScene::BuildDetectionPulseTest(const std::shared_ptr<Mesh>& cubeMesh, const NetworkObjectAssets& assets)
+{
+    // 로컬 테스트 시작 지점에서 정면(+Z)에 벽과 NPC가 각각 3m, 6m 앞에 놓인다.
+    constexpr SharedPhysics::Vec3 WALL_SIZE_M{3.0F, 2.6F, .35F};
+    constexpr float WALL_OFFSET_M = 3.0F;
+    constexpr float NPC_OFFSET_M = 6.0F;
+    const auto floorAt = [this](float offsetM)
+    {
+        auto point = MapSettings::PLAYER_SPAWN_POSITION_M;
+        point.z += offsetM;
+        SharedPhysics::TerrainSample sample{};
+        if (mMapCollision.GetTerrainSampler().SampleHeightAtWorld(point, sample))
+            point.y = sample.heightM;
+        return point;
+    };
+
+    auto wallCenter = floorAt(WALL_OFFSET_M);
+    wallCenter.y += WALL_SIZE_M.y * .5F - .1F;
+    auto& wall = CreateObject("Detection Pulse Test Wall");
+    wall.SetMesh(cubeMesh);
+    wall.GetTransform().SetPositionM(ToXMFloat3(wallCenter));
+    wall.GetTransform().SetScale(ToXMFloat3(SharedPhysics::Scale(WALL_SIZE_M, 1.0F / TestSceneSettings::CUBE_SIZE_M)));
+    wall.GetMaterial().SetBaseColorLinear({.32F, .37F, .43F, 1.0F});
+    const SharedPhysics::Box collisionBox{wallCenter, SharedPhysics::Scale(WALL_SIZE_M, .5F)};
+    mMapCollision.GetWorld().AddOrUpdateBody({LOCAL_PULSE_WALL_ID, collisionBox,
+        SharedPhysics::CollisionLayer::STATIC_WORLD, SharedPhysics::CollisionLayer::ALL, false});
+
+    auto& npc = CreateObject<Npc>("Detection Pulse Test NPC", ToXMFloat3(floorAt(NPC_OFFSET_M)), 0.0F);
+    npc.SetMesh(assets.npcMesh);
+    npc.GetMaterial().SetTextureGpuHandle(assets.npcTextureGpuHandle);
+    npc.GetMaterial().SetBaseColorLinear(TestSceneSettings::NPC_MODEL_BASE_COLOR_LINEAR);
+    mDetectionTestTarget = &npc;
+}
+
+const GameObject* GameScene::FindDetectionTarget(int objectId) const noexcept
+{
+    return objectId == LOCAL_PULSE_TARGET_ID ? mDetectionTestTarget : mNetworkObjects.FindDetectionTarget(objectId);
+}
+
+void GameScene::UpdateDetectionPulse(bool canActivate)
+{
+    const bool requested = mInputManager != nullptr && IsChipEquipped(ItemId::DetectionChip) &&
+                           mInputManager->WasKeyPressed(InputKey::UseScanChip);
+    const bool usesNetwork = UsesNetworkInput();
+    const bool disconnected = usesNetwork && (mNetworkManager == nullptr || !mNetworkManager->IsConnected());
+    mDetectionPulse.Update(disconnected);
+
+    if (disconnected || !canActivate || !requested || mDetectionPulse.IsCoolingDown() ||
+        mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive())
+    {
+        return;
+    }
+
+    std::vector<DetectionPulse::Target> candidates;
+    if (usesNetwork)
+    {
+        for (const auto& entry : mNetworkManager->GetObjects())
+        {
+            if (const auto* object = FindDetectionTarget(entry.first))
+            {
+                candidates.push_back({entry.first, object});
+            }
+        }
+    }
+    else
+    {
+        candidates.push_back({LOCAL_PULSE_TARGET_ID, mDetectionTestTarget});
+    }
+
+    mDetectionPulse.Activate(GetLocalPlayerPositionM(), *mGameplayCamera, mMapCollision.GetWorld(), candidates);
+}
+
+float GameScene::GetDetectionPulseOpacity() const noexcept
+{
+    return mDetectionPulse.GetOpacity();
+}
+
+void GameScene::CollectDetectionPulseTargets(std::vector<const GameObject*>& targets) const
+{
+    for (const auto& target : mDetectionPulse.GetTargets())
+    {
+        if (FindDetectionTarget(target.objectId) == target.object && target.object->IsActive())
+        {
+            targets.push_back(target.object);
+        }
+    }
+}
+
 void GameScene::Update(float deltaTimeSec)
 {
     Update(deltaTimeSec, static_cast<double>(deltaTimeSec));
@@ -137,6 +249,12 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
         mColliderDebugDraw.ToggleVisible();
     }
     mInteraction.UpdateQuickSlotSelection();
+
+    const bool barrierEquipped = IsChipEquipped(ItemId::Chip);
+    const InputState input = mInputManager != nullptr ? mInputManager->GetState() : InputState{};
+    const bool barrierRequested = barrierEquipped && mInputManager != nullptr &&
+                                  mInputManager->IsKeyDown(InputKey::UseBarrierChip) && mLocalPlayer != nullptr &&
+                                  mLocalPlayer->IsActive();
 
     // 컨트롤러가 이번 프레임 이동 입력을 만들기 전에 서버 변이 속도 배율을 반영함.
     SyncLocalPlayerMoveSpeed();
@@ -161,7 +279,17 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
 
     LogLocalPlayerHouseContact();
 
-    mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera());
+    mBarrierField.Update(deltaTimeSec, barrierRequested);
+    mBarrierTestResultRemainingSec = std::max(0.0F, mBarrierTestResultRemainingSec - deltaTimeSec);
+    // 조준하지 않은 로컬 좌클릭만 시험탄에 사용합니다. 일반 사격과 F 사용은 칩 상태와 독립적입니다.
+    const bool fireBarrierTestShot = !UsesNetworkInput() && barrierEquipped && input.mShootPressed &&
+                                     !input.mAimDown && mLocalPlayer != nullptr && mLocalPlayer->IsActive();
+    if (fireBarrierTestShot)
+    {
+        FireLocalBarrierTestShot();
+    }
+
+    mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera(), !fireBarrierTestShot);
     RefreshLocalPlayerMutationAppearance();
     mNetworkObjects.Update();
     if (const auto* camera = GetGameplayCamera()) mEnvironment.UpdateLod(camera->GetEyeM());
@@ -270,6 +398,78 @@ float GameScene::GetLocalPlayerYaw() const noexcept
     return mLocalPlayer->GetYawRad();
 }
 
+Chip::Slots GameScene::GetEquippedChips() const noexcept
+{
+    if (!UsesNetworkInput())
+    {
+        return mLocalChips;
+    }
+    return mNetworkManager != nullptr && mNetworkManager->IsConnected() ? mNetworkManager->GetChips() : Chip::Slots{};
+}
+
+bool GameScene::IsChipEquipped(ItemId itemId) const noexcept
+{
+    return Chip::IsEquipped(GetEquippedChips(), itemId);
+}
+
+void GameScene::ApplyLocalChipEquip(const InventoryEquipRequest& request) noexcept
+{
+    if (!UsesNetworkInput() && request.isChip)
+    {
+        Chip::SetLocalTestSlot(mLocalChips, request.slotIndex, request.itemId);
+    }
+}
+
+DirectX::XMFLOAT3 GameScene::GetBarrierForward() const noexcept
+{
+    const auto& cameraForward = mGameplayCamera->GetForward();
+    return VectorMath::NormalizeOrFallback({cameraForward.x, 0.0F, cameraForward.z},
+                                           {std::sin(GetLocalPlayerYaw()), 0.0F, std::cos(GetLocalPlayerYaw())});
+}
+
+BarrierFieldView GameScene::GetBarrierFieldView() const noexcept
+{
+    if (mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive() ||
+        (UsesNetworkInput() && (mNetworkManager == nullptr || !mNetworkManager->IsConnected())))
+    {
+        return {};
+    }
+
+    const auto forward = GetBarrierForward();
+    auto centerM = VectorMath::Add(GetLocalPlayerRenderPositionM(),
+                                   VectorMath::Scale(forward, BARRIER_FORWARD_OFFSET_M));
+    centerM.y += BARRIER_HEIGHT_M;
+    return mBarrierField.BuildView(centerM, std::atan2(forward.x, forward.z));
+}
+
+void GameScene::FireLocalBarrierTestShot()
+{
+    const auto forward = GetBarrierForward();
+    auto targetM = GetLocalPlayerRenderPositionM();
+    targetM.y += BARRIER_HEIGHT_M;
+    Raycast::Ray ray{ToSharedVec3(VectorMath::Add(targetM, VectorMath::Scale(forward, TEST_SHOT_RANGE_M))),
+                     ToSharedVec3(VectorMath::Scale(forward, -1.0F)), TEST_SHOT_RANGE_M};
+
+    // 지형·벽이 먼저 맞으면 그 이후의 방벽은 시험탄을 막지 못합니다.
+    Raycast::RaycastHit worldHit{};
+    const bool worldOccluded = Raycast::RaycastClosest(ray, mMapCollision.GetWorld().GetBodies(),
+                                                       MapSettings::LOCAL_PLAYER_COLLIDER_ID, worldHit);
+    if (worldOccluded)
+    {
+        ray.maxDistanceM = worldHit.distanceM;
+    }
+
+    if (mBarrierField.TryBlock(ray, GetBarrierFieldView()))
+    {
+        mBarrierTestResult = L"방벽이 시험탄을 차단했습니다";
+    }
+    else
+    {
+        mBarrierTestResult = worldOccluded ? L"지형이 시험탄을 차단했습니다" : L"시험탄이 플레이어에게 도달했습니다";
+    }
+    mBarrierTestResultRemainingSec = TEST_SHOT_RESULT_SECONDS;
+}
+
 PlayerHudState GameScene::BuildPlayerHudState() const
 {
     PlayerHudState state;
@@ -286,10 +486,12 @@ PlayerHudState GameScene::BuildPlayerHudState() const
     }
     state.selectedQuickSlotIndex = mInteraction.GetSelectedQuickSlotIndex();
 
-    // F키 안내: 정화기 발판 위가 상자보다 우선 (PlayerInteraction과 같은 우선순위)
-    // 정화를 요청한 뒤에는 발판을 벗어날 때까지 안내를 숨김.
-    // 퀵슬롯 아이템 사용(F 1순위)은 선택 테두리로 충분해서 따로 안내하지 않음.
-    if (mInteraction.IsInPurifierRange(mLocalPlayer))
+    // F키의 실제 처리 순서와 같이 선택한 소모 아이템을 발판과 상자보다 먼저 안내합니다.
+    if (mInteraction.GetSelectedItemId() == ItemId::PuriSyringe)
+    {
+        state.interactionPrompt = PlayerHudSettings::INTERACTION_PROMPT_SYRINGE_TEXT;
+    }
+    else if (mInteraction.IsInPurifierRange(mLocalPlayer))
     {
         if (!mInteraction.IsPurificationRequested())
         {
@@ -306,9 +508,49 @@ PlayerHudState GameScene::BuildPlayerHudState() const
         state.moveSpeedMps = mLocalPlayer->GetMoveSpeedMps();
     }
 
-    // 퀵슬롯: 인벤토리에 처음 들어온 순서대로 1번 칸부터 채움. 남는 칸은 빈 칸.
-    // 같은 아이템을 또 얻으면 칸은 그대로이고 수량만 늘어남 (매 프레임 다시 채우므로 실시간 반영).
-    if (mNetworkManager != nullptr)
+    if (state.interactionPrompt == nullptr)
+    {
+        const bool hasBarrier = IsChipEquipped(ItemId::Chip);
+        const bool hasScan = IsChipEquipped(ItemId::DetectionChip);
+        const bool scanCoolingDown = mDetectionPulse.IsCoolingDown();
+        if (hasBarrier)
+        {
+            state.interactionPromptWidthPx = PlayerHudSettings::BARRIER_PROMPT_WIDTH_PX;
+            if (!UsesNetworkInput() && mBarrierTestResultRemainingSec > 0.0F)
+            {
+                state.interactionPrompt = mBarrierTestResult;
+            }
+            else if (hasScan)
+            {
+                state.interactionPrompt = scanCoolingDown ? L"[E 유지] 방벽   스캔 재충전 중" : L"[E 유지] 방벽   [Q] 스캔";
+            }
+            else
+            {
+                state.interactionPrompt = UsesNetworkInput() ? L"[E 유지] 방벽" : L"[E 유지] 방벽   [좌클릭] 시험탄";
+            }
+        }
+        else if (hasScan)
+        {
+            state.interactionPrompt = scanCoolingDown ? L"스캔 재충전 중" : L"[Q] 스캔";
+        }
+        else if (!UsesNetworkInput())
+        {
+            state.interactionPrompt = L"[I] 칩 장착";
+        }
+    }
+
+    // 로컬 모드의 두 칩은 HUD와 인벤토리에 함께 표시합니다.
+    if (!UsesNetworkInput())
+    {
+        const auto localChips = Chip::GetLocalTestItems();
+        for (std::size_t slot = 0; slot < localChips.size(); ++slot)
+        {
+            const auto itemId = localChips[slot];
+            state.quickSlots[slot] = {itemId, PlayerHudSettings::GetItemIconPath(itemId), 1, IsChipEquipped(itemId)};
+        }
+    }
+    // 온라인 퀵슬롯은 서버 인벤토리 획득 순서를 유지합니다.
+    else if (mNetworkManager != nullptr)
     {
         size_t slotIndex = 0;
         for (const Kimgane::Shared::Items::ItemId itemId : mNetworkManager->GetItemAcquireOrder())
@@ -323,9 +565,37 @@ PlayerHudState GameScene::BuildPlayerHudState() const
             slot.itemId = itemId;
             slot.iconPath = PlayerHudSettings::GetItemIconPath(itemId);
             slot.quantity = mNetworkManager->GetItemQuantity(itemId);
+            slot.chipEquipped = IsChipEquipped(itemId);
         }
     }
 
+    return state;
+}
+
+InventoryUiState GameScene::BuildInventoryUiState() const
+{
+    InventoryUiState state;
+    state.equipState.chips = GetEquippedChips();
+    if (!UsesNetworkInput())
+    {
+        for (const auto itemId : Chip::GetLocalTestItems())
+        {
+            state.items.push_back({itemId, PlayerHudSettings::GetItemIconPath(itemId), 1});
+        }
+        return state;
+    }
+    if (mNetworkManager == nullptr)
+    {
+        return state;
+    }
+
+    // 퀵슬롯과 같은 순서(처음 얻은 순서). 다 쓴 아이템은 NetworkManager가 목록에서 빼므로 칸이 앞당겨짐.
+    for (const Kimgane::Shared::Items::ItemId itemId : mNetworkManager->GetItemAcquireOrder())
+    {
+        state.items.push_back(
+            {itemId, PlayerHudSettings::GetItemIconPath(itemId), mNetworkManager->GetItemQuantity(itemId)});
+    }
+    state.equipState.equipment = mNetworkManager->GetEquipment();
     return state;
 }
 

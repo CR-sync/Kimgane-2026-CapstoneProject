@@ -41,6 +41,11 @@ enum PACKET_TYPE
     C2S_START_PURIFICATION,
     C2S_REQUEST_PURI_SYRINGE,
     S2C_PURI_SYRING_RESULT,
+    S2C_INVENTORY_STATE,
+    C2S_SET_EQUIPPED,
+    S2C_SET_EQUIPPED_RESULT,
+    C2S_SET_CHIP_SLOT,
+    S2C_SET_CHIP_SLOT_RESULT,
 };
 
 enum DIRECTION
@@ -63,6 +68,15 @@ enum class OpenItemBoxStatus : std::uint8_t
     NotItemBox = 2,
     TooFar = 3,
     RewardFailed = 4
+};
+
+enum class ChipEquipStatus : std::uint8_t
+{
+    Success = 0,
+    InvalidSlot = 1,
+    InvalidItem = 2,
+    NotOwned = 3,
+    PowerExceeded = 4
 };
 
 #pragma pack(push, 1)
@@ -261,4 +275,72 @@ struct S2C_OpenItemBoxResult
     std::uint64_t totalQuantity;
 };
 
+struct C2S_SetChipSlot
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    std::uint32_t requestId;
+    std::uint8_t slotIndex;
+    Kimgane::Shared::Items::ItemId itemId;
+};
+
+struct S2C_SetChipSlotResult
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    std::uint32_t requestId;
+    ChipEquipStatus status;
+    Kimgane::Shared::Items::ItemId chips[Kimgane::Shared::Items::CHIP_SLOT_COUNT];
+};
+
+enum class EquipTarget : std::uint8_t
+{
+    Equipment,
+    Chip
+};
+
+struct C2S_SetEquipped
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    EquipTarget target;
+    std::uint8_t slotIndex; // 장비는 머리~무기 0~3, 칩은 0~2임
+    Kimgane::Shared::Items::ItemId itemId; // None이면 해제 요청임
+};
+
+struct S2C_SetEquippedResult
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    EquipTarget target;
+    std::uint8_t slotIndex;
+    Kimgane::Shared::Items::ItemId itemId; // 요청한 아이템 ID임
+    Kimgane::Shared::Items::EquipStatus status;
+};
+
+// 전체 보유 목록에 들어가는 아이템 한 종류의 상태임
+struct InventoryItemState
+{
+    Kimgane::Shared::Items::ItemId itemId; // 아이템 종류 식별용
+    std::uint64_t quantity; // 장착 중인 개수를 포함한 총 보유 수량임
+};
+
+// 로그인 직후 본인에게 보내는 인벤토리 전체 상태임
+// 수량 0인 아이템도 포함함. 클라는 기존 수량에 더하지 말고 받은 값으로 교체하면 됨
+struct S2C_InventoryState
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    InventoryItemState items[8]; // 현재 정의된 8종의 ID와 보유 수량임
+    // 머리·상체·하체·무기 순서로 장착된 ID임. 빈 슬롯은 None임
+    Kimgane::Shared::Items::ItemId equipment[Kimgane::Shared::Items::EQUIPMENT_SLOT_COUNT];
+    // 칩 슬롯 1~3에 장착된 ID임. 빈 슬롯은 None임
+    Kimgane::Shared::Items::ItemId chips[Kimgane::Shared::Items::CHIP_SLOT_COUNT];
+};
+
+// 수신 버퍼와 1바이트 크기 필드에 담을 수 있는지 확인함
+static_assert(sizeof(S2C_InventoryState) <= BUF_SIZE);
+static_assert(sizeof(S2C_InventoryState) <= 255);
+
 #pragma pack(pop)
+

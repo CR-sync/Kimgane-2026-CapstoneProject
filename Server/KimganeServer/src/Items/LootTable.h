@@ -21,13 +21,13 @@ struct LootEntry
     std::uint32_t maxQuantity;
 };
 
-// 네 종류 모두 같은 확률로 1개 지급
+// 포션 : 방벽 칩 : 탐지펄스 칩 : 방어구 = 1 : 1 : 1 : 1
 inline constexpr std::array<LootEntry, 4> DEFAULT_TABLE = {
 {
     {Kimgane::Shared::Items::ItemId::HpPotion, 1.0, 1, 1},
-    {Kimgane::Shared::Items::ItemId::Chip, 1.0, 1, 1},
-    {Kimgane::Shared::Items::ItemId::Armor, 1.0, 1, 1},
-    {Kimgane::Shared::Items::ItemId::PuriSyringe, 1.0, 1, 1}
+    {Kimgane::Shared::Items::ItemId::BarrierChip, 1.0, 1, 1},
+    {Kimgane::Shared::Items::ItemId::DetectionPulseChip, 1.0, 1, 1},
+    {Kimgane::Shared::Items::ItemId::Armor, 1.0, 1, 1}
 }};
 
 // 랜덤으로 보상 아이템 선택하고 수량 결정
