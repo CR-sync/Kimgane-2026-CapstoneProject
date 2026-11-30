@@ -18,7 +18,6 @@
 
 #include <DirectXMath.h>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -30,57 +29,16 @@ namespace
 {
 namespace SharedPhysics = Kimgane::Shared::Physics;
 namespace MapSettings = Kimgane::Shared::World::TestMapSettings;
-namespace Pulse
-{
-constexpr float MAX_RANGE_M = 12.0F;
-constexpr float TARGET_HEIGHT_M = 1.15F;
-constexpr float OCCLUSION_MARGIN_M = 0.05F;
-constexpr std::size_t MAX_TARGETS = 24;
-constexpr auto VISIBLE_DURATION = std::chrono::milliseconds(1500);
-constexpr auto COOLDOWN = std::chrono::seconds(15);
-} // namespace Pulse
 namespace Raycast = SharedPhysics::RaycastQueries;
 using Kimgane::Shared::Items::ItemId;
-using PulseClock = std::chrono::steady_clock;
-constexpr float PULSE_FADE_SECONDS = .35F;
 constexpr int LOCAL_PULSE_TARGET_ID = -2;
 constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
 
-constexpr std::array LOCAL_CHIPS{ItemId::Chip, ItemId::DetectionChip};
 constexpr float BARRIER_HEIGHT_M = 1.12F;
 constexpr float BARRIER_FORWARD_OFFSET_M = 0.72F;
 // 정면의 스캔 시험 벽은 3m에 둡니다. 방벽 시험탄은 그 벽 앞에서 시작합니다.
 constexpr float TEST_SHOT_RANGE_M = 2.4F;
 constexpr float TEST_SHOT_RESULT_SECONDS = 1.4F;
-
-bool IsInsideScreen(const DirectX::XMMATRIX& viewProjection, const DirectX::XMFLOAT3& positionM) noexcept
-{
-    DirectX::XMFLOAT4 clip;
-    DirectX::XMStoreFloat4(&clip, DirectX::XMVector3Transform(DirectX::XMLoadFloat3(&positionM), viewProjection));
-    return clip.w > 0.0F && std::abs(clip.x) <= clip.w && std::abs(clip.y) <= clip.w &&
-           clip.z >= 0.0F && clip.z <= clip.w;
-}
-
-bool IsBlockedForPulse(const SharedPhysics::CollisionWorld& world, const SharedPhysics::Vec3& eye,
-                       const SharedPhysics::Vec3& target)
-{
-    const auto delta = SharedPhysics::Subtract(target, eye);
-    const float distanceM = std::sqrt(SharedPhysics::Dot(delta, delta));
-    if (!(distanceM > Pulse::OCCLUSION_MARGIN_M))
-        return false;
-
-    const Raycast::Ray ray{eye, SharedPhysics::Scale(delta, 1.0F / distanceM),
-                          distanceM - Pulse::OCCLUSION_MARGIN_M};
-    constexpr auto OCCLUDER_LAYERS = SharedPhysics::CollisionLayer::STATIC_WORLD |
-                                     SharedPhysics::CollisionLayer::TERRAIN;
-    for (const auto& body : world.GetBodies())
-    {
-        Raycast::RaycastHit hit{};
-        if (!body.isTrigger && (body.layerMask & OCCLUDER_LAYERS) != 0 && Raycast::RaycastCollisionBody(ray, body, hit))
-            return true;
-    }
-    return false;
-}
 } // namespace
 
 void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
@@ -110,10 +68,8 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     {
         throw std::invalid_argument("GameScene에 지형 높이 데이터가 없습니다.");
     }
-    mDetectionTargets.clear();
+    mDetectionPulse.Reset();
     mDetectionTestTarget = nullptr;
-    mDetectionVisibleUntil = {};
-    mDetectionNextUse = {};
     Clear();
     mColliderDebugDraw.Initialize(device, terrainHeightMap, ToXMFloat3(MapSettings::TERRAIN_POSITION_M));
     mNetworkManager = &networkManager;
@@ -228,79 +184,52 @@ const GameObject* GameScene::FindDetectionTarget(int objectId) const noexcept
     return objectId == LOCAL_PULSE_TARGET_ID ? mDetectionTestTarget : mNetworkObjects.FindDetectionTarget(objectId);
 }
 
-void GameScene::ScanDetectionPulse()
-{
-    mDetectionTargets.clear();
-    const auto playerPositionM = ToSharedVec3(GetLocalPlayerPositionM());
-    const auto eyeM = ToSharedVec3(mGameplayCamera->GetEyeM());
-    const auto viewProjection = mGameplayCamera->GetViewProjectionMatrix();
-    const auto consider = [&](int id)
-    {
-        const GameObject* object = FindDetectionTarget(id);
-        if (object == nullptr || !object->IsActive())
-            return;
-        auto targetM = ToSharedVec3(object->GetTransform().GetPositionM());
-        const auto delta = SharedPhysics::Subtract(targetM, playerPositionM);
-        const float distanceSquared = SharedPhysics::Dot(delta, delta);
-        if (!(distanceSquared <= Pulse::MAX_RANGE_M * Pulse::MAX_RANGE_M))
-            return;
-        targetM.y += Pulse::TARGET_HEIGHT_M;
-        if (IsInsideScreen(viewProjection, ToXMFloat3(targetM)) && IsBlockedForPulse(mMapCollision.GetWorld(), eyeM, targetM))
-            mDetectionTargets.push_back({id, object, distanceSquared});
-    };
-
-    if (UsesNetworkInput())
-    {
-        for (const auto& entry : mNetworkManager->GetObjects())
-            consider(entry.first);
-    }
-    else
-    {
-        consider(LOCAL_PULSE_TARGET_ID);
-    }
-
-    std::sort(mDetectionTargets.begin(), mDetectionTargets.end(), [](const auto& a, const auto& b) {
-        if (a.distanceSquared == b.distanceSquared)
-            return a.objectId < b.objectId;
-        return a.distanceSquared < b.distanceSquared;
-    });
-    if (mDetectionTargets.size() > Pulse::MAX_TARGETS)
-        mDetectionTargets.resize(Pulse::MAX_TARGETS);
-}
-
 void GameScene::UpdateDetectionPulse(bool canActivate)
 {
     const bool requested = mInputManager != nullptr && IsChipEquipped(ItemId::DetectionChip) &&
                            mInputManager->WasKeyPressed(InputKey::UseScanChip);
-    const auto now = PulseClock::now();
-    const bool disconnected = UsesNetworkInput() && (mNetworkManager == nullptr || !mNetworkManager->IsConnected());
-    if (disconnected)
-        mDetectionVisibleUntil = {};
-    if (now >= mDetectionVisibleUntil)
-        mDetectionTargets.clear();
+    const bool usesNetwork = UsesNetworkInput();
+    const bool disconnected = usesNetwork && (mNetworkManager == nullptr || !mNetworkManager->IsConnected());
+    mDetectionPulse.Update(disconnected);
 
-    if (disconnected || !canActivate || !requested || now < mDetectionNextUse ||
+    if (disconnected || !canActivate || !requested || mDetectionPulse.IsCoolingDown() ||
         mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive())
+    {
         return;
+    }
 
-    // 기존에 동기화된 오브젝트만 대상으로 하는 클라이언트 발동 테스트.
-    ScanDetectionPulse();
-    mDetectionNextUse = now + Pulse::COOLDOWN;
-    mDetectionVisibleUntil = now + Pulse::VISIBLE_DURATION;
+    std::vector<DetectionPulse::Target> candidates;
+    if (usesNetwork)
+    {
+        for (const auto& entry : mNetworkManager->GetObjects())
+        {
+            if (const auto* object = FindDetectionTarget(entry.first))
+            {
+                candidates.push_back({entry.first, object});
+            }
+        }
+    }
+    else
+    {
+        candidates.push_back({LOCAL_PULSE_TARGET_ID, mDetectionTestTarget});
+    }
+
+    mDetectionPulse.Activate(GetLocalPlayerPositionM(), *mGameplayCamera, mMapCollision.GetWorld(), candidates);
 }
 
 float GameScene::GetDetectionPulseOpacity() const noexcept
 {
-    const float remaining = std::chrono::duration<float>(mDetectionVisibleUntil - PulseClock::now()).count();
-    return std::clamp(remaining / PULSE_FADE_SECONDS, 0.0F, 1.0F);
+    return mDetectionPulse.GetOpacity();
 }
 
 void GameScene::CollectDetectionPulseTargets(std::vector<const GameObject*>& targets) const
 {
-    for (const auto& target : mDetectionTargets)
+    for (const auto& target : mDetectionPulse.GetTargets())
     {
         if (FindDetectionTarget(target.objectId) == target.object && target.object->IsActive())
+        {
             targets.push_back(target.object);
+        }
     }
 }
 
@@ -469,35 +398,25 @@ float GameScene::GetLocalPlayerYaw() const noexcept
     return mLocalPlayer->GetYawRad();
 }
 
-GameScene::ChipSlots GameScene::GetEquippedChips() const noexcept
+Chip::Slots GameScene::GetEquippedChips() const noexcept
 {
     if (!UsesNetworkInput())
     {
         return mLocalChips;
     }
-    return mNetworkManager != nullptr && mNetworkManager->IsConnected() ? mNetworkManager->GetChips() : ChipSlots{};
+    return mNetworkManager != nullptr && mNetworkManager->IsConnected() ? mNetworkManager->GetChips() : Chip::Slots{};
 }
 
 bool GameScene::IsChipEquipped(ItemId itemId) const noexcept
 {
-    const auto chips = GetEquippedChips();
-    return itemId != ItemId::None && std::find(chips.begin(), chips.end(), itemId) != chips.end();
+    return Chip::IsEquipped(GetEquippedChips(), itemId);
 }
 
 void GameScene::ApplyLocalChipEquip(const InventoryEquipRequest& request) noexcept
 {
-    if (UsesNetworkInput() || !request.isChip || request.slotIndex < 0 ||
-        static_cast<std::size_t>(request.slotIndex) >= mLocalChips.size())
+    if (!UsesNetworkInput() && request.isChip)
     {
-        return;
-    }
-
-    auto& slot = mLocalChips[static_cast<std::size_t>(request.slotIndex)];
-    if (request.itemId == ItemId::None ||
-        (slot == ItemId::None && !IsChipEquipped(request.itemId) &&
-         std::find(LOCAL_CHIPS.begin(), LOCAL_CHIPS.end(), request.itemId) != LOCAL_CHIPS.end()))
-    {
-        slot = request.itemId;
+        Chip::SetLocalTestSlot(mLocalChips, request.slotIndex, request.itemId);
     }
 }
 
@@ -593,7 +512,7 @@ PlayerHudState GameScene::BuildPlayerHudState() const
     {
         const bool hasBarrier = IsChipEquipped(ItemId::Chip);
         const bool hasScan = IsChipEquipped(ItemId::DetectionChip);
-        const bool scanCoolingDown = PulseClock::now() < mDetectionNextUse;
+        const bool scanCoolingDown = mDetectionPulse.IsCoolingDown();
         if (hasBarrier)
         {
             state.interactionPromptWidthPx = PlayerHudSettings::BARRIER_PROMPT_WIDTH_PX;
@@ -623,9 +542,10 @@ PlayerHudState GameScene::BuildPlayerHudState() const
     // 로컬 모드의 두 칩은 HUD와 인벤토리에 함께 표시합니다.
     if (!UsesNetworkInput())
     {
-        for (std::size_t slot = 0; slot < LOCAL_CHIPS.size(); ++slot)
+        const auto localChips = Chip::GetLocalTestItems();
+        for (std::size_t slot = 0; slot < localChips.size(); ++slot)
         {
-            const auto itemId = LOCAL_CHIPS[slot];
+            const auto itemId = localChips[slot];
             state.quickSlots[slot] = {itemId, PlayerHudSettings::GetItemIconPath(itemId), 1, IsChipEquipped(itemId)};
         }
     }
@@ -658,7 +578,7 @@ InventoryUiState GameScene::BuildInventoryUiState() const
     state.equipState.chips = GetEquippedChips();
     if (!UsesNetworkInput())
     {
-        for (const auto itemId : LOCAL_CHIPS)
+        for (const auto itemId : Chip::GetLocalTestItems())
         {
             state.items.push_back({itemId, PlayerHudSettings::GetItemIconPath(itemId), 1});
         }

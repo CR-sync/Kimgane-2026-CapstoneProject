@@ -121,7 +121,7 @@ void InventoryUi::UpdateSubWindows(float screenWidthPx, float screenHeightPx, co
         mChipWindow.Update(mPointer, screenWidthPx, screenHeightPx, equipState, clickedSlot);
     if (action == InventoryWindowAction::Confirm)
     {
-        mPendingEquipRequests.push_back({true, ChipWindowUi::FindEmptySlot(equipState), mChipWindow.GetItemId()});
+        mPendingEquipRequests.push_back({true, clickedSlot, mChipWindow.GetItemId()});
     }
     else if (action == InventoryWindowAction::Unequip)
     {
