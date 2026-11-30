@@ -32,6 +32,8 @@ public:
     {
         mIsBarrierActive = isActive;
         mBarrierYaw = yaw;
+    }
+
     [[nodiscard]] const std::array<Inventory::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
     {
         return mInventory.GetChips();

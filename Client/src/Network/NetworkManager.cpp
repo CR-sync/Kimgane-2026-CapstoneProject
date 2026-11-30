@@ -432,6 +432,8 @@ namespace Kimgane::Client
 
             it->second.mIsBarrierActive = message.isActive;
             it->second.mBarrierYaw = message.yaw;
+            break;
+        }
         case S2C_SET_CHIP_SLOT_RESULT:
         {
             const auto& message = *reinterpret_cast<const S2C_SetChipSlotResult*>(packet);
