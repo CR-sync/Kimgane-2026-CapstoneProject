@@ -46,6 +46,8 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
 
     case C2S_SET_BARRIER_STATE:
         HandleSetBarrierState(server, session, *player, packet);
+    case C2S_SET_CHIP_SLOT:
+        HandleSetChipSlot(session, *player, packet);
         break;
 
     case C2S_SHOOT:
@@ -123,6 +125,16 @@ void PacketHandler::HandleSetBarrierState(Server& server, Session* session, Play
         if (recipient && recipient->IsConnected())
             recipient->SendBarrierState(player);
     }
+void PacketHandler::HandleSetChipSlot(Session* session, Player& player, unsigned char* packet)
+{
+    if (packet[0] != sizeof(C2S_SetChipSlot) || !session->IsConnected())
+        return;
+
+    const auto& request = *reinterpret_cast<const C2S_SetChipSlot*>(packet);
+    const auto status = player.SetChipSlot(request.slotIndex, request.itemId);
+    // 실패한 경우에도 서버의 현재 장착 상태를 요청자에게만 반환
+    session->SendChipSlotResult(player, request.requestId, status);
+    session->SendInventoryState(player);
 }
 
 void PacketHandler::HandleLogin(Server& server, Session* session, Player& player, unsigned char* packet)

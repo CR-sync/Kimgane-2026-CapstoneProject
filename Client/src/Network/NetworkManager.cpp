@@ -119,6 +119,7 @@ namespace Kimgane::Client
         mEquipment = {};
         mChips = {};
         mOpenItemBoxResults = {};
+        mChipSlotResults = {};
         mSetEquippedResults = {};
         mLocationUpdates = {};
         mRemovedPlayers = {};
@@ -280,6 +281,30 @@ namespace Kimgane::Client
         //std::cout << "[OPEN_BOX SEND] objectId=" << objectId << " size=" << sizeof(packet) << '\n';
     }
 
+    void NetworkManager::SendSetChipSlot(std::uint32_t requestId, std::uint8_t slotIndex,
+        Kimgane::Shared::Items::ItemId itemId)
+    {
+        if (!IsConnected())
+            return;
+
+        C2S_SetChipSlot packet{};
+        packet.size = sizeof(packet);
+        packet.type = C2S_SET_CHIP_SLOT;
+        packet.requestId = requestId;
+        packet.slotIndex = slotIndex;
+        packet.itemId = itemId;
+        send(mSocket, reinterpret_cast<char*>(&packet), sizeof(packet), 0);
+    }
+
+    bool NetworkManager::GetChipSlotResult(S2C_SetChipSlotResult& result)
+    {
+        if (mChipSlotResults.empty())
+            return false;
+        result = mChipSlotResults.front();
+        mChipSlotResults.pop();
+        return true;
+    }
+
     void NetworkManager::SendSetEquipped(EquipTarget target, std::uint8_t slotIndex,
                                          Kimgane::Shared::Items::ItemId itemId)
     {
@@ -366,6 +391,7 @@ namespace Kimgane::Client
         case S2C_ROTATE: expectedSize = sizeof(S2C_Rotate); break;
         case S2C_BARRIER_STATE: expectedSize = sizeof(S2C_BarrierState); break;
         case S2C_OPEN_ITEM_BOX_RESULT: expectedSize = sizeof(S2C_OpenItemBoxResult); break;
+        case S2C_SET_CHIP_SLOT_RESULT: expectedSize = sizeof(S2C_SetChipSlotResult); break;
         case S2C_PURI_SYRING_RESULT: expectedSize = sizeof(S2C_PuriSyringResult); break;
         case S2C_INVENTORY_STATE: expectedSize = sizeof(S2C_InventoryState); break;
         case S2C_SET_EQUIPPED_RESULT: expectedSize = sizeof(S2C_SetEquippedResult); break;
@@ -387,7 +413,9 @@ namespace Kimgane::Client
         {
             const auto& message = *reinterpret_cast<const S2C_LoginResult*>(packet);
             if (message.success)
+            {
                 std::cout << "[Network] 로그인 성공\n";
+            }
             else
                 Shutdown();
             break;
@@ -404,6 +432,33 @@ namespace Kimgane::Client
 
             it->second.mIsBarrierActive = message.isActive;
             it->second.mBarrierYaw = message.yaw;
+        case S2C_SET_CHIP_SLOT_RESULT:
+        {
+            const auto& message = *reinterpret_cast<const S2C_SetChipSlotResult*>(packet);
+            switch (message.status)
+            {
+            case ChipEquipStatus::Success:
+            case ChipEquipStatus::InvalidSlot:
+            case ChipEquipStatus::InvalidItem:
+            case ChipEquipStatus::NotOwned:
+            case ChipEquipStatus::PowerExceeded:
+                break;
+            default:
+                return;
+            }
+
+            using ItemId = Kimgane::Shared::Items::ItemId;
+            for (int i = 0; i < Kimgane::Shared::Items::CHIP_SLOT_COUNT; ++i)
+            {
+                if (message.chips[i] != ItemId::None && message.chips[i] != ItemId::BarrierChip &&
+                    message.chips[i] != ItemId::DetectionPulseChip)
+                    return;
+            }
+
+            // 실패 응답도 서버의 현재 슬롯을 포함하므로 동일하게 반영
+            for (int i = 0; i < Kimgane::Shared::Items::CHIP_SLOT_COUNT; ++i)
+                mChips[i] = message.chips[i];
+            mChipSlotResults.push(message);
             break;
         }
         case S2C_OPEN_ITEM_BOX_RESULT:

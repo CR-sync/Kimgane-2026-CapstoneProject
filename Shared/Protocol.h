@@ -46,6 +46,8 @@ enum PACKET_TYPE
     S2C_SET_EQUIPPED_RESULT,
     C2S_SET_BARRIER_STATE,
     S2C_BARRIER_STATE,
+    C2S_SET_CHIP_SLOT,
+    S2C_SET_CHIP_SLOT_RESULT,
 };
 
 enum DIRECTION
@@ -68,6 +70,15 @@ enum class OpenItemBoxStatus : std::uint8_t
     NotItemBox = 2,
     TooFar = 3,
     RewardFailed = 4
+};
+
+enum class ChipEquipStatus : std::uint8_t
+{
+    Success = 0,
+    InvalidSlot = 1,
+    InvalidItem = 2,
+    NotOwned = 3,
+    PowerExceeded = 4
 };
 
 #pragma pack(push, 1)
@@ -266,6 +277,24 @@ struct S2C_OpenItemBoxResult
     std::uint64_t totalQuantity;
 };
 
+struct C2S_SetChipSlot
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    std::uint32_t requestId;
+    std::uint8_t slotIndex;
+    Kimgane::Shared::Items::ItemId itemId;
+};
+
+struct S2C_SetChipSlotResult
+{
+    unsigned char size;
+    PACKET_TYPE type;
+    std::uint32_t requestId;
+    ChipEquipStatus status;
+    Kimgane::Shared::Items::ItemId chips[Kimgane::Shared::Items::CHIP_SLOT_COUNT];
+};
+
 enum class EquipTarget : std::uint8_t
 {
     Equipment,
@@ -337,3 +366,4 @@ struct S2C_BarrierState
 };
 
 #pragma pack(pop)
+

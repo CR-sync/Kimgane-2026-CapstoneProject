@@ -16,7 +16,10 @@ enum class ItemId : std::uint16_t
     Helmet = 5,
     LowerBodyArmor = 6,
     AssaultRifle = 7,
-    DetectionChip = 8
+    DetectionChip = 8,
+    // 서버 칩 브랜치의 이름도 같은 아이템을 가리키도록 유지
+    DetectionPulseChip = DetectionChip,
+    BarrierChip = Chip
 };
 
 // 클라이언트 장비 창의 머리·상체·하체·무기 순서와 일치함
