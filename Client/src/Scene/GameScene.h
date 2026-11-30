@@ -13,6 +13,7 @@
 #include "../Rendering/LunarEnvironment.h"
 #include "../Terrain/TerrainHeightMap.h"
 #include "../UI/InventoryUi.h"
+#include "../UI/PlayerHitFeedback.h"
 #include "../UI/PlayerHud.h"
 #include "../../Shared/Physics/FixedStepClock.h"
 #include "../../Shared/World/TestMapCollision.h"
@@ -68,6 +69,8 @@ public:
     [[nodiscard]] DirectX::XMFLOAT3 GetCameraTargetPositionM() const noexcept;
     [[nodiscard]] DirectX::XMFLOAT3 GetLocalPlayerPositionM() const noexcept;
     [[nodiscard]] float GetLocalPlayerYaw() const noexcept;
+    // 로컬 피격 처리. 이후 서버가 보낸 피격 이벤트도 이 함수로 연결합니다.
+    void ApplyLocalPlayerDamage(int damage) noexcept;
     [[nodiscard]] BarrierFieldView GetBarrierFieldView() const noexcept;
     void UpdateDetectionPulse(bool canActivate);
     [[nodiscard]] float GetDetectionPulseOpacity() const noexcept;
@@ -119,6 +122,7 @@ private:
     const GameObject* mDetectionTestTarget = nullptr;
     bool mIsLocalPlayerCollidingWithHouse = false; // 집 접촉 로그를 처음 닿을 때만 찍기 위한 상태
     LocalPlayer* mLocalPlayer = nullptr;
+    PlayerHitFeedback mPlayerHitFeedback;
     Kimgane::Shared::Physics::FixedStepClock mPhysicsClock;
     std::unique_ptr<SpringArmCamera> mGameplayCamera;
     ColliderDebugDrawSystem mColliderDebugDraw;

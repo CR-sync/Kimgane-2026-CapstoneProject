@@ -33,6 +33,11 @@ public:
     void SetMoveSpeedMps(float moveSpeedMps) noexcept;
     [[nodiscard]] float GetMoveSpeedMps() const noexcept;
 
+    bool ApplyDamage(int damage) noexcept;
+    [[nodiscard]] int GetCurrentHp() const noexcept { return mCurrentHp; }
+    [[nodiscard]] int GetMaxHp() const noexcept { return DEFAULT_MAX_HP; }
+    [[nodiscard]] float GetHpRatio() const noexcept;
+
     // 스폰: 이동 상태를 통째로 바꾸고 보간·보정 기록을 지움.
     void ResetMovementState(const Kimgane::Shared::Physics::RigidbodyState& state) noexcept;
     // 고정 물리 스텝 1회: 쌓인 이동 입력을 소비해서 Shared 이동 함수로 위치를 갱신함.
@@ -57,6 +62,9 @@ private:
     void SendRotateIfChanged(float yawRad) noexcept;
     void SendMovementInputPackets(float yawRad);
     void SyncTransformToMovementState() noexcept;
+
+    static constexpr int DEFAULT_MAX_HP = 100;
+    int mCurrentHp = DEFAULT_MAX_HP;
 
     const InputManager& mInputManager;
     NetworkManager& mNetworkManager;

@@ -234,6 +234,9 @@
     <ClCompile Include="src\UI\InventoryUiCommon.cpp">
       <Filter>UI</Filter>
     </ClCompile>
+    <ClCompile Include="src\UI\PlayerHitFeedback.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
     <ClCompile Include="src\UI\PlayerHud.cpp">
       <Filter>UI</Filter>
     </ClCompile>
@@ -499,6 +502,9 @@
       <Filter>UI</Filter>
     </ClInclude>
     <ClInclude Include="src\UI\InventoryUiSettings.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UI\PlayerHitFeedback.h">
       <Filter>UI</Filter>
     </ClInclude>
     <ClInclude Include="src\UI\PlayerHud.h">

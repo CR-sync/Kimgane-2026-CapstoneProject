@@ -42,29 +42,27 @@ DirectX::XMFLOAT4 BuildStatusBarRect(float rowBottomPx, float barHeightPx) noexc
     return {leftPx, centerYPx - halfPx, leftPx + STATUS_BAR_WIDTH_PX, centerYPx + halfPx};
 }
 
-// 배경 → 비율만큼 채움 → 테두리 순서로 그리는 공통 바
-void QueueFilledBar(Dx12Renderer& renderer,
-                    const DirectX::XMFLOAT4& barRect,
-                    float ratio,
-                    const DirectX::XMFLOAT4& fillColor)
+void QueueBarFill(Dx12Renderer& renderer,
+                  const DirectX::XMFLOAT4& barRect,
+                  float startRatio,
+                  float endRatio,
+                  const DirectX::XMFLOAT4& fillColor)
 {
-    using namespace PlayerHudSettings;
-    renderer.QueueUiFillRect(barRect, STATUS_BAR_BACKGROUND_COLOR);
-
-    const float clampedRatio = std::clamp(ratio, 0.0F, 1.0F);
-    if (clampedRatio > 0.0F)
+    const float clampedEnd = std::clamp(endRatio, 0.0F, 1.0F);
+    if (clampedEnd > startRatio)
     {
-        const float fillRightPx = barRect.x + (barRect.z - barRect.x) * clampedRatio;
-        renderer.QueueUiFillRect({barRect.x, barRect.y, fillRightPx, barRect.w}, fillColor);
+        const float widthPx = barRect.z - barRect.x;
+        renderer.QueueUiFillRect({barRect.x + widthPx * startRatio, barRect.y,
+                                  barRect.x + widthPx * clampedEnd, barRect.w}, fillColor);
     }
-
-    renderer.QueueUiStrokeRect(barRect, STATUS_BAR_BORDER_COLOR, 1.0F);
 }
 } // namespace
 
 void PlayerHud::Queue(Dx12Renderer& renderer, const PlayerHudState& state) const
 {
     using namespace PlayerHudSettings;
+
+    renderer.SetDamageVignetteOpacity(state.hitFeedback.vignetteOpacity);
 
     // 아래에서부터 한 줄씩 위로 쌓음
     const float firstRowBottomPx = renderer.GetUiHeightPx() - SCREEN_MARGIN_PX;
@@ -84,9 +82,10 @@ void PlayerHud::QueueHpRow(Dx12Renderer& renderer, const PlayerHudState& state, 
     renderer.QueueUiImage(STATUS_HEALTH_ICON_PATH, BuildStatusIconRect(rowBottomPx));
 
     const DirectX::XMFLOAT4 barRect = BuildStatusBarRect(rowBottomPx, HP_BAR_HEIGHT_PX);
-    const float hpRatio =
-        state.maxHp > 0 ? static_cast<float>(state.currentHp) / static_cast<float>(state.maxHp) : 0.0F;
-    QueueFilledBar(renderer, barRect, hpRatio, HP_BAR_FILL_COLOR);
+    renderer.QueueUiFillRect(barRect, STATUS_BAR_BACKGROUND_COLOR);
+    QueueBarFill(renderer, barRect, 0.0F, state.hitFeedback.hpRatio, HP_BAR_FILL_COLOR);
+    QueueBarFill(renderer, barRect, state.hitFeedback.hpRatio, state.hitFeedback.ghostRatio, HP_BAR_GHOST_COLOR);
+    renderer.QueueUiStrokeRect(barRect, STATUS_BAR_BORDER_COLOR, 1.0F);
 
     // 바 안쪽 오른쪽에 "현재 / 최대"
     renderer.QueueUiText(std::to_wstring(std::max(state.currentHp, 0)) + L" / " + std::to_wstring(state.maxHp),
@@ -101,7 +100,9 @@ void PlayerHud::QueueMutationRow(Dx12Renderer& renderer, const PlayerHudState& s
     renderer.QueueUiImage(STATUS_MUTATION_ICON_PATH, BuildStatusIconRect(rowBottomPx));
 
     const DirectX::XMFLOAT4 barRect = BuildStatusBarRect(rowBottomPx, MUTATION_BAR_HEIGHT_PX);
-    QueueFilledBar(renderer, barRect, state.mutationRatio, MUTATION_BAR_FILL_COLOR);
+    renderer.QueueUiFillRect(barRect, STATUS_BAR_BACKGROUND_COLOR);
+    QueueBarFill(renderer, barRect, 0.0F, state.mutationRatio, MUTATION_BAR_FILL_COLOR);
+    renderer.QueueUiStrokeRect(barRect, STATUS_BAR_BORDER_COLOR, 1.0F);
 
     // 바 오른쪽 바깥에 퍼센트
     const int percent = static_cast<int>(std::lround(std::clamp(state.mutationRatio, 0.0F, 1.0F) * 100.0F));
