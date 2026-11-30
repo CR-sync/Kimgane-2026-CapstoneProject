@@ -64,7 +64,7 @@ namespace Kimgane::Client
         void SendRotate(float yaw);
         void SendJump();
         // 전개·해제 및 전개 중 방향 변경 시 호출. yaw는 수평 방향(라디안).
-        void SendSetBarrierState(bool isActive, float yaw);
+        [[nodiscard]] bool SendSetBarrierState(bool isActive, float yaw);
         void SendOpenItemBox(int objectId);
         // itemId가 None이면 해당 슬롯 해제. 요청만 보내고 서버 응답으로 상태를 갱신.
         void SendSetChipSlot(std::uint32_t requestId, std::uint8_t slotIndex,
