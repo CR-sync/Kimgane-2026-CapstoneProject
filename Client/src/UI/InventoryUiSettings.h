@@ -45,8 +45,11 @@ inline const DirectX::XMFLOAT4 DESCRIPTION_RECT = {68.0F, 448.0F, 500.0F, 152.0F
 // 칩 탭에서만 보유 수량 아래에 보여주는 '장착 전력' 줄 (layout.json에 없어서 미리보기 위치에 맞춤)
 inline const DirectX::XMFLOAT4 POWER_COST_LABEL_RECT = {310.0F, 330.0F, 150.0F, 40.0F};
 inline const DirectX::XMFLOAT4 POWER_COST_VALUE_RECT = {480.0F, 330.0F, 88.0F, 40.0F};
-// 상세 아래 버튼 (일반: 조합, 장비: 장비 장착, 칩: 칩 장착)
+// 상세 아래 버튼 (장비: 장비 장착, 칩: 칩 장착)
 inline const DirectX::XMFLOAT4 ACTION_BUTTON_RECT = {68.0F, 656.0F, 500.0F, 72.0F};
+// 일반 탭은 같은 자리를 반으로 나눠 왼쪽 '사용', 오른쪽 '조합' (가운데 간격 12px)
+inline const DirectX::XMFLOAT4 USE_BUTTON_RECT = {68.0F, 656.0F, 244.0F, 72.0F};
+inline const DirectX::XMFLOAT4 CRAFT_BUTTON_RECT = {324.0F, 656.0F, 244.0F, 72.0F};
 
 // 오른쪽 가방 칸: 4 x 4
 inline constexpr int BAG_COLUMNS = 4;
@@ -83,7 +86,9 @@ inline constexpr const wchar_t* TAB_LABELS[] = {L"일반", L"장비", L"칩"};
 inline constexpr wchar_t QUANTITY_LABEL_TEXT[] = L"보유 수량";
 inline constexpr wchar_t EMPTY_DETAIL_TEXT[] = L"선택한 아이템이 없습니다.";
 inline constexpr wchar_t POWER_COST_LABEL_TEXT[] = L"장착 전력";
-inline constexpr const wchar_t* ACTION_BUTTON_LABELS[] = {L"조합", L"장비 장착", L"칩 장착"};
+inline constexpr const wchar_t* ACTION_BUTTON_LABELS[] = {L"", L"장비 장착", L"칩 장착"}; // 일반 탭은 아래 두 버튼
+inline constexpr wchar_t USE_BUTTON_TEXT[] = L"사용";
+inline constexpr wchar_t CRAFT_BUTTON_TEXT[] = L"조합";
 inline constexpr float BUTTON_FONT_SIZE = 30.0F;
 
 inline constexpr float TITLE_FONT_SIZE = 48.0F;
@@ -114,14 +119,25 @@ inline constexpr int TAB_COUNT = 3;
     switch (itemId)
     {
     case ItemId::Armor:
+    case ItemId::Helmet:
+    case ItemId::LowerBodyArmor:
+    case ItemId::AssaultRifle:
         return EQUIPMENT_TAB_INDEX;
     case ItemId::Chip:
+    case ItemId::DetectionChip:
         return CHIP_TAB_INDEX;
     case ItemId::HpPotion:
     case ItemId::PuriSyringe:
     default:
         return GENERAL_TAB_INDEX;
     }
+}
+
+// 일반 탭 '사용' 버튼을 누를 수 있는 아이템. 서버에 사용 패킷이 있는 소모품만 (퀵슬롯 F 사용과 같은 기준).
+// TODO: 체력 회복약 등은 사용 패킷이 생기면 case 추가 (ClientApplication::SendInventoryRequests에도 추가)
+[[nodiscard]] constexpr bool IsItemUsable(Kimgane::Shared::Items::ItemId itemId) noexcept
+{
+    return itemId == Kimgane::Shared::Items::ItemId::PuriSyringe;
 }
 
 [[nodiscard]] constexpr const wchar_t* GetItemDisplayName(Kimgane::Shared::Items::ItemId itemId) noexcept
@@ -132,11 +148,19 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::HpPotion:
         return L"체력 회복약";
     case ItemId::Chip:
-        return L"능력 칩";
+        return L"방벽 칩";
     case ItemId::Armor:
         return L"방어구";
     case ItemId::PuriSyringe:
         return L"정화 주사기";
+    case ItemId::Helmet:
+        return L"헬멧";
+    case ItemId::LowerBodyArmor:
+        return L"하체 방어구";
+    case ItemId::AssaultRifle:
+        return L"돌격 소총";
+    case ItemId::DetectionChip:
+        return L"스캔 칩";
     default:
         return L"알 수 없는 아이템";
     }
@@ -151,11 +175,19 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::HpPotion:
         return L"체력을 회복하는 의료용 약품입니다.";
     case ItemId::Chip:
-        return L"칩 슬롯에 장착하는 능력 모듈입니다.";
+        return L"E를 누르는 동안 전방에 방벽을 펼칩니다.";
     case ItemId::Armor:
         return L"몸을 보호하는 금속 방어구입니다.";
     case ItemId::PuriSyringe:
         return L"변이 수치를 낮추는 정화 주사기입니다.";
+    case ItemId::Helmet:
+        return L"머리를 보호하는 헬멧입니다.";
+    case ItemId::LowerBodyArmor:
+        return L"다리를 보호하는 하체 방어구입니다.";
+    case ItemId::AssaultRifle:
+        return L"연사가 가능한 돌격 소총입니다.";
+    case ItemId::DetectionChip:
+        return L"Q를 눌러 벽 뒤의 적을 잠시 표시합니다.";
     default:
         return L"";
     }
@@ -200,19 +232,10 @@ inline constexpr float EQUIP_TITLE_FONT_SIZE = 50.0F;
 inline constexpr float EQUIP_ROW_FONT_SIZE = 34.0F;
 inline constexpr float EQUIP_BUTTON_FONT_SIZE = 32.0F;
 
-// 장비 아이템이 들어갈 부위 (EQUIP_ROW_LABELS 순서). 장착할 수 없는 아이템은 -1.
-// TODO: 기획서 방어구 부위 분할이 확정되면 아이템 추가
-[[nodiscard]] constexpr int GetItemEquipmentSlot(Kimgane::Shared::Items::ItemId itemId) noexcept
-{
-    using Kimgane::Shared::Items::ItemId;
-    switch (itemId)
-    {
-    case ItemId::Armor:
-        return 1; // 상체 갑옷
-    default:
-        return -1;
-    }
-}
+// 장비 아이템이 들어갈 부위는 서버 검증과 같아야 해서 Shared의 GetItemEquipmentSlot을 씀.
+// EQUIP_ROW_LABELS 순서 = Shared EquipmentSlot 순서 (머리·상체·하체·무기)
+static_assert(EQUIP_SLOT_COUNT == static_cast<int>(Kimgane::Shared::Items::EQUIPMENT_SLOT_COUNT),
+              "장비 슬롯 칸 수가 Shared와 다름");
 
 // ===========================================================================
 // 칩 장착 창 (Panels/chip-panel.png, 원본 1024x696). 칩 탭의 '칩 장착' 버튼으로 엶.
@@ -258,12 +281,8 @@ inline constexpr float CHIP_ITEM_NAME_FONT_SIZE = 34.0F;
 inline constexpr float CHIP_TEXT_FONT_SIZE = 28.0F;
 inline constexpr float CHIP_POWER_VALUE_FONT_SIZE = 30.0F;
 
-// TODO: 칩 소모 자원(전력) 기준이 확정되면 수치 교체. 지금은 미리보기 값(최대 10, 칩 하나 3).
-inline constexpr int CHIP_MAX_POWER = 10;
-
-// 칩을 장착할 때 드는 전력. 칩이 아니면 0.
-[[nodiscard]] constexpr int GetItemChipPowerCost(Kimgane::Shared::Items::ItemId itemId) noexcept
-{
-    return itemId == Kimgane::Shared::Items::ItemId::Chip ? 3 : 0;
-}
+// 칩 최대 전력·칩별 전력은 서버 검증과 같아야 해서 Shared/Items/ItemTypes.h 값을 씀
+// (CHIP_MAX_POWER, GetItemChipPowerCost)
+static_assert(CHIP_SLOT_COUNT == static_cast<int>(Kimgane::Shared::Items::CHIP_SLOT_COUNT),
+              "칩 슬롯 칸 수가 Shared와 다름");
 } // namespace Kimgane::Client::InventoryUiSettings

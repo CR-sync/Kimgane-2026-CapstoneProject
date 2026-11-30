@@ -21,7 +21,9 @@ void EquipmentWindowUi::Open(Kimgane::Shared::Items::ItemId itemId) noexcept
 {
     mIsOpen = true;
     mItemId = itemId;
-    mTargetSlot = InventoryUiSettings::GetItemEquipmentSlot(itemId);
+    // 부위 판정은 서버와 같은 Shared 기준을 씀
+    const auto slot = Kimgane::Shared::Items::GetItemEquipmentSlot(itemId);
+    mTargetSlot = slot == Kimgane::Shared::Items::EquipmentSlot::None ? -1 : static_cast<int>(slot);
 }
 
 void EquipmentWindowUi::Close() noexcept
@@ -30,7 +32,8 @@ void EquipmentWindowUi::Close() noexcept
 }
 
 InventoryWindowAction EquipmentWindowUi::Update(const UiPointerState& pointer, float screenWidthPx,
-                                                float screenHeightPx) const noexcept
+                                                float screenHeightPx, const InventoryEquipState& equipState,
+                                                int& clickedSlot) const noexcept
 {
     using namespace InventoryUiSettings;
 
@@ -40,6 +43,16 @@ InventoryWindowAction EquipmentWindowUi::Update(const UiPointerState& pointer, f
     }
 
     const UiPanelLayout layout = BuildLayout(screenWidthPx, screenHeightPx);
+    // 장착된 칸을 클릭하면 해제
+    for (int slotIndex = 0; slotIndex < EQUIP_SLOT_COUNT; ++slotIndex)
+    {
+        if (equipState.equipment[static_cast<std::size_t>(slotIndex)] != Kimgane::Shared::Items::ItemId::None &&
+            InventoryUiDraw::WasButtonClicked(layout.ToScreen(EQUIP_SLOT_RECTS[slotIndex]), pointer, true))
+        {
+            clickedSlot = slotIndex;
+            return InventoryWindowAction::Unequip;
+        }
+    }
     if (InventoryUiDraw::WasButtonClicked(layout.ToScreen(EQUIP_CANCEL_BUTTON_RECT), pointer, true))
     {
         return InventoryWindowAction::Cancel;

@@ -158,6 +158,11 @@ void ClientApplication::CreateTestAssets()
     mPurifierMesh = ObjModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::PURIFIER_MODEL_PATH);
     mPurifierTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::PURIFIER_TEXTURE_PATH);
     mPurifierTextureGpuHandle = mRenderer.CreateTextureView(*mPurifierTexture);
+
+    mBarrierFieldMesh = ObjModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::BARRIER_FIELD_MODEL_PATH);
+    mBarrierFieldTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(),
+                                         TestSceneSettings::BARRIER_FIELD_TEXTURE_PATH);
+    mBarrierFieldTextureGpuHandle = mRenderer.CreateTextureView(*mBarrierFieldTexture);
     mUiMesh = Mesh::CreateCube(mRenderer.GetDevice(), 1.0F);
     mTerrainHeightMap = std::make_shared<TerrainHeightMap>(Kimgane::Shared::World::LoadTestMapTerrain());
     mLunarTerrain = LunarTerrainRenderer::Create(mRenderer, *mTerrainHeightMap);
@@ -193,6 +198,8 @@ void ClientApplication::BuildGameScene(GameScene& scene)
                 mMutationPlayerTextureGpuHandle,
                 mPurifierMesh,
                 mPurifierTextureGpuHandle,
+                mBarrierFieldMesh,
+                mBarrierFieldTextureGpuHandle,
                 mLunarTerrain,
                 mTerrainHeightMap,
                 mInputManager,
@@ -258,6 +265,51 @@ void ClientApplication::SetInventoryOpen(bool isOpen)
         mInventoryUi.Close();
     }
     mInputManager.SetGameplayInputBlocked(isOpen);
+}
+
+void ClientApplication::SendInventoryRequests()
+{
+    // 일반 탭 '사용': 서버에 사용 패킷이 있는 소모품만 (InventoryUiSettings::IsItemUsable). 수량은 결과 패킷으로 갱신됨.
+    Kimgane::Shared::Items::ItemId useItemId = Kimgane::Shared::Items::ItemId::None;
+    while (mInventoryUi.PopUseItemRequest(useItemId))
+    {
+        switch (useItemId)
+        {
+        case Kimgane::Shared::Items::ItemId::PuriSyringe:
+            mNetwork.SendUsePuriSyringe();
+            break;
+        default:
+            break; // TODO: 체력 회복약 등은 사용 패킷이 생기면 case 추가
+        }
+    }
+
+    // 인벤토리 장착 창에서 누른 장착·해제를 서버에 보냄. 화면은 서버가 보내는 전체 상태 패킷으로 갱신됨.
+    InventoryEquipRequest request;
+    while (mInventoryUi.PopEquipRequest(request))
+    {
+        if (request.isChip && mActiveSceneType == ActiveSceneType::LocalGame && mActiveGameScene != nullptr)
+        {
+            mActiveGameScene->ApplyLocalChipEquip(request);
+        }
+        else
+        {
+            mNetwork.SendSetEquipped(request.isChip ? EquipTarget::Chip : EquipTarget::Equipment,
+                                     static_cast<std::uint8_t>(request.slotIndex), request.itemId);
+        }
+    }
+
+    // 결과 큐가 쌓이지 않게 비움. 성공이면 전체 상태 패킷이 따로 오므로 할 일 없음.
+    // TODO: 실패 사유(전력 초과 등)를 화면 알림으로 보여주기. 클라에서 미리 막고 있어서 지금은 로그만 남김
+    S2C_SetEquippedResult result{};
+    while (mNetwork.GetSetEquippedResult(result))
+    {
+        if (result.status != Kimgane::Shared::Items::EquipStatus::Success)
+        {
+            std::cout << "[SET_EQUIPPED FAIL] slot=" << static_cast<int>(result.slotIndex)
+                      << " item=" << static_cast<int>(result.itemId)
+                      << " status=" << static_cast<int>(result.status) << '\n';
+        }
+    }
 }
 
 bool ClientApplication::HandleGameSceneUiInput()
@@ -341,6 +393,10 @@ void ClientApplication::UpdateAndRender()
     mNetwork.Update(deltaTimeSec);
     ApplyNetworkPlayerLocations();
     UpdateCamera(deltaTimeSec);
+    if (mActiveSceneType != ActiveSceneType::Title && mActiveGameScene != nullptr)
+    {
+        mActiveGameScene->UpdateDetectionPulse(!mSettingsOverlayVisible);
+    }
     Render();
     UpdateWindowTitle(deltaTimeSec);
 }
@@ -426,6 +482,7 @@ void ClientApplication::UpdateScene(float deltaTimeSec)
             mInventoryUi.Update(mInputManager, mRenderer.GetUiWidthPx(), mRenderer.GetUiHeightPx(),
                                 mActiveGameScene->BuildInventoryUiState());
         }
+        SendInventoryRequests();
         // 인벤토리가 열려 있어도 게임은 계속 진행됨 (조작 입력만 InputManager에서 막힘)
         mActiveGameScene->Update(deltaTimeSec, mGameClock.GetElapsedTimeSec());
     }
@@ -477,7 +534,6 @@ void ClientApplication::Render()
         return;
     }
 
-    SyncCameraToScene();
     mRenderer.BeginFrame();
 
     const Camera* activeCamera = GetActiveSceneCamera();
@@ -496,7 +552,24 @@ void ClientApplication::Render()
         mRenderer.SetCrosshairVisible(false);
     }
     mRenderer.RenderScene(*activeScene, RenderPass::World, !mSettingsOverlayVisible);
+    if (!mSettingsOverlayVisible && mActiveSceneType != ActiveSceneType::Title && mActiveGameScene != nullptr)
+    {
+        const float opacity = mActiveGameScene->GetDetectionPulseOpacity();
+        if (opacity > 0.0F)
+        {
+            std::vector<const GameObject*> targets;
+            mActiveGameScene->CollectDetectionPulseTargets(targets);
+            mRenderer.RenderDetectionPulse(*activeScene, targets, opacity);
+        }
+    }
     mRenderer.RenderScene(*activeScene, RenderPass::World, false, MeshPrimitiveTopology::LineList);
+    if (!mSettingsOverlayVisible)
+    {
+        if (const GameScene* gameScene = GetActiveGameScene())
+        {
+            mRenderer.RenderBarrierField(gameScene->GetBarrierFieldView());
+        }
+    }
 
     if (mSettingsOverlayVisible)
     {

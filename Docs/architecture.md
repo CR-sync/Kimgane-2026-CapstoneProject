@@ -504,9 +504,9 @@ Material에 metallic·roughness 값이 있지만 현재 셰이더는 roughness�
 | 타입 | 데이터 출처 | 하는 일 |
 | --- | --- | --- |
 | `PlayerHud` | `GameScene::BuildPlayerHudState()` | 왼쪽 아래 HP·변이·이동속도, 가운데 아래 퀵슬롯, F 상호작용 안내 |
-| `InventoryUi` | `GameScene::BuildInventoryUiState()` (NetworkManager의 획득 순서·수량) | 일반/장비/칩 탭, 4x4 가방, 선택 아이템 상세, 장착 창 열기, 장착 상태 보관 |
-| `EquipmentWindowUi` | `InventoryUi`가 넘긴 아이템·장착 상태 | 머리/상체 갑옷/하체 갑옷/무기 4칸, 들어갈 부위 강조, 취소·장착 결과 반환 |
-| `ChipWindowUi` | 위와 동일 | 칩 슬롯 3칸, 전력 게이지(사용 중 → 장착 후), 장착 가능 여부 판정 |
+| `InventoryUi` | `GameScene::BuildInventoryUiState()` (NetworkManager의 획득 순서·수량, 서버가 확정한 장비·칩 장착 상태) | 일반/장비/칩 탭, 4x4 가방, 선택 아이템 상세, 일반 탭 사용·조합 버튼, 장착 창 열기, 사용·장착·해제 요청 모으기 |
+| `EquipmentWindowUi` | `InventoryUi`가 넘긴 아이템·장착 상태 | 머리/상체 갑옷/하체 갑옷/무기 4칸, 들어갈 부위 강조, 취소·장착·해제(장착된 칸 클릭) 결과 반환 |
+| `ChipWindowUi` | 위와 동일 | 칩 슬롯 3칸, 전력 게이지(사용 중 → 장착 후), 장착 가능 여부 판정, 장착된 칸 클릭 시 해제 |
 | `InventoryUiCommon` | — | 패널 원본 좌표 → 화면 좌표(`UiPanelLayout`), 마우스 상태, 버튼·슬롯 그리기 |
 
 인벤토리 흐름:
@@ -518,6 +518,8 @@ UpdateScene
       ESC: 장착 창 → 인벤토리 순서로 닫기, 아무것도 안 열려 있으면 설정창
       → 열고 닫을 때 InputManager::SetGameplayInputBlocked
   → InventoryUi::Update (열려 있을 때): 탭·가방 칸·버튼 클릭 처리
+  → SendInventoryRequests: 사용 요청 → 아이템별 사용 패킷(지금은 정화 주사기만),
+                           장착·해제 요청 → C2S_SET_EQUIPPED, S2C_SET_EQUIPPED_RESULT 큐 비우기
   → GameScene::Update (인벤토리가 열려 있어도 계속 진행)
 Render
   → PlayerHud::Queue → InventoryUi::Queue (장착 창은 인벤토리 위)
@@ -525,7 +527,9 @@ Render
 
 - 배치 좌표는 `Assets/Textures/UI/Inventory/Inventory_PNG_Assets/layout.json`(배경 PNG 원본 크기 기준)을 `InventoryUiSettings.h`에 옮긴 값입니다. 그릴 때 화면 크기에 맞춘 배율을 곱해 가운데에 둡니다. 디자인을 바꿀 때는 PNG와 이 좌표만 바꾸면 됩니다.
 - 인벤토리가 열려 있는 동안 게임은 멈추지 않습니다. `InputManager`가 이동·점프·조준·사격·F·퀵슬롯 키와 마우스 시점 회전만 막고 커서를 보여 줍니다. 막을 때 현재 키 상태만 지우고 이전 프레임 상태는 남깁니다. 그래야 눌려 있던 이동 키가 `WasKeyReleased`로 잡혀 서버에 이동 정지 패킷이 갑니다.
-- 아이템 분류(`GetItemTabIndex`), 장착 부위(`GetItemEquipmentSlot`), 칩 전력(`CHIP_MAX_POWER`, `GetItemChipPowerCost`), 아이템 이름·설명은 `InventoryUiSettings.h`의 임시값입니다.
+- 일반 탭 상세 아래 버튼은 왼쪽 '사용', 오른쪽 '조합'으로 나뉩니다. '사용'은 서버에 사용 패킷이 있는 아이템(`IsItemUsable`, 지금은 정화 주사기)만 눌리고, 퀵슬롯 F 사용과 같은 패킷을 보냅니다. '조합'은 규칙이 없어 항상 비활성입니다.
+- 장착 상태는 클라가 직접 바꾸지 않습니다. 장착 창은 요청만 만들고, 서버가 검증 후 성공하면 보내는 `S2C_INVENTORY_STATE`(로그인 직후·상자 보상·정화 주사기 사용·장착 성공 때)로 `NetworkManager::GetEquipment()`·`GetChips()`가 바뀌어 화면에 반영됩니다. 실패 사유(`EquipStatus`)는 지금 콘솔 로그만 남깁니다.
+- 장착 부위(`GetItemEquipmentSlot`)와 칩 전력(`CHIP_MAX_POWER`, `GetItemChipPowerCost`)은 서버 검증과 같아야 해서 `Shared/Items/ItemTypes.h` 값을 씁니다. 탭 분류(`GetItemTabIndex`)와 아이템 이름·설명은 `InventoryUiSettings.h`의 임시값입니다.
 
 근거: [PlayerHud](../Client/src/UI/PlayerHud.cpp), [InventoryUi](../Client/src/UI/InventoryUi.cpp), [InventoryUiSettings](../Client/src/UI/InventoryUiSettings.h), [InputManager](../Client/src/Input/InputManager.cpp), [ClientApplication](../Client/src/App/ClientApplication.cpp).
 
@@ -563,7 +567,7 @@ AssetPathResolver는 지정 경로, 현재 작업 디렉터리, 실행 파일 �
 | 이벤트·전송 | 위치/제거 큐 분리, 전체 플레이어 대상 개별 송신. 관심 영역·스냅샷 묶음 없음 |
 | 렌더링 확장 | 텍스처·스키닝·그림자·창 크기에 따른 자원 재생성은 현재 경로에 없음 |
 | 게임 서비스 | 방·매칭·계정 인증·DB 저장·라운드 진행은 현재 구현에서 확인되지 않음 |
-| 장비·칩 장착 | 인벤토리 장착 창 UI만 있음. 장착 상태는 클라 `InventoryEquipState`에만 기록하며 패킷·실제 효과 없음. 조합 버튼, 장비창 3D 플레이어 모델도 미구현 |
+| 장비·칩 장착 | 장착·해제는 서버 검증·동기화까지 연결됨. 장착에 따른 실제 효과(방어력·탐지 등), 실패 사유 화면 알림, 조합 버튼, 장비창 3D 플레이어 모델은 미구현 |
 
 아래 파일·API는 현재 활성 게임 경로와 구분해서 읽어야 합니다.
 

@@ -33,9 +33,10 @@ public:
     // 이동 입력보다 먼저 호출: 숫자키로 퀵슬롯 칸을 고름.
     void UpdateQuickSlotSelection() noexcept;
     // 이동·물리 계산 뒤 호출: 사격 → F 상호작용 → 상자 열기 결과 로그.
-    void HandleActions(const LocalPlayer* localPlayer, const Camera* camera);
+    void HandleActions(const LocalPlayer* localPlayer, const Camera* camera, bool canShoot);
 
     [[nodiscard]] int GetSelectedQuickSlotIndex() const noexcept;
+    [[nodiscard]] Kimgane::Shared::Items::ItemId GetSelectedItemId() const noexcept;
     // 정화 요청을 보낸 뒤 발판 위에 있는 동안 true. 서버는 정화 상태를 보내지 않아서 클라가 같은 규칙으로 따라감.
     [[nodiscard]] bool IsPurificationRequested() const noexcept;
     // 발이 정화기 발판 위 상호작용 범위(Shared TestMapSettings) 안에 있는지.
@@ -48,8 +49,6 @@ private:
     // 충돌 월드 body id를 로그용 이름(Terrain/TestHouse/Purifier/ItemBox)으로 바꿈.
     [[nodiscard]] const char* GetColliderLabel(Kimgane::Shared::Physics::ObjectId colliderId) const noexcept;
     void HandleInteractInput(const LocalPlayer& localPlayer);
-    // 선택한 퀵슬롯 칸에 지금 F로 쓸 수 있는 소모 아이템이 있으면 그 id, 아니면 ItemId::None.
-    [[nodiscard]] Kimgane::Shared::Items::ItemId GetSelectedUsableItemId() const;
     // NetworkManager에 쌓인 상자 열기 결과를 꺼내서 로그로 출력함.
     void HandleOpenItemBoxResults();
 

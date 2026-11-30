@@ -64,13 +64,20 @@ namespace Kimgane::Client
         void SendSetChipSlot(std::uint32_t requestId, std::uint8_t slotIndex,
             Kimgane::Shared::Items::ItemId itemId);
         bool GetChipSlotResult(S2C_SetChipSlotResult& result);
-        [[nodiscard]] const std::array<Kimgane::Shared::Items::ItemId, CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
+        [[nodiscard]] const std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
         {
-            return mEquippedChips;
+            return mChips;
         }
         void SendStartPurification();
         void SendUsePuriSyringe();
+        // itemId가 None이면 해제 요청임. 장비 슬롯은 0~3, 칩 슬롯은 0~2임
+        void SendSetEquipped(EquipTarget target, std::uint8_t slotIndex, Kimgane::Shared::Items::ItemId itemId);
+        // 응답을 한 개씩 꺼냄. 성공 시 확정 상태는 전체 상태 패킷으로 따로 수신함
+        bool GetSetEquippedResult(S2C_SetEquippedResult& result);
         bool GetOpenItemBoxResult(S2C_OpenItemBoxResult& result);
+        // 서버가 확정한 장비·칩 상태 조회용임. 빈 슬롯은 None임
+        [[nodiscard]] const auto& GetEquipment() const noexcept { return mEquipment; }
+        [[nodiscard]] const auto& GetChips() const noexcept { return mChips; }
         [[nodiscard]] std::uint64_t GetItemQuantity(Kimgane::Shared::Items::ItemId itemId) const noexcept
         {
             const auto it = mInventory.find(itemId);
@@ -139,10 +146,12 @@ namespace Kimgane::Client
         std::unordered_map<Kimgane::Shared::Items::ItemId, std::uint64_t> mInventory;
         // 클라에서만 기억하는 획득 순서 (서버는 순서를 모름 → 재접속하면 초기화)
         std::vector<Kimgane::Shared::Items::ItemId> mItemAcquireOrder;
+        std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::EQUIPMENT_SLOT_COUNT> mEquipment{};
+        std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT> mChips{};
         std::queue<S2C_OpenItemBoxResult> mOpenItemBoxResults;
         // 서버가 반환한 전체 장착 슬롯과 아직 꺼내지 않은 요청 결과
-        std::array<Kimgane::Shared::Items::ItemId, CHIP_SLOT_COUNT> mEquippedChips = {};
         std::queue<S2C_SetChipSlotResult> mChipSlotResults;
+        std::queue<S2C_SetEquippedResult> mSetEquippedResults;
 
         int mReadCursor = 0;
 

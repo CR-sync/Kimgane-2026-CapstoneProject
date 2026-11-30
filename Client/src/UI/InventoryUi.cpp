@@ -63,36 +63,71 @@ void InventoryUi::Update(const InputManager& inputManager, float screenWidthPx, 
     // 장착 창이 떠 있으면 클릭은 그 창만 받음
     if (mEquipmentWindow.IsOpen() || mChipWindow.IsOpen())
     {
-        UpdateSubWindows(screenWidthPx, screenHeightPx);
+        UpdateSubWindows(screenWidthPx, screenHeightPx, state.equipState);
         return;
     }
     UpdateMainWindow(screenWidthPx, screenHeightPx, state);
 }
 
-void InventoryUi::UpdateSubWindows(float screenWidthPx, float screenHeightPx)
+bool InventoryUi::PopEquipRequest(InventoryEquipRequest& request)
 {
-    // TODO: 장착 패킷이 생기면 서버에 요청하고, 결과로 mEquipState를 갱신
+    if (mPendingEquipRequests.empty())
+    {
+        return false;
+    }
+    request = mPendingEquipRequests.front();
+    mPendingEquipRequests.erase(mPendingEquipRequests.begin());
+    return true;
+}
+
+bool InventoryUi::PopUseItemRequest(Kimgane::Shared::Items::ItemId& itemId)
+{
+    if (mPendingUseItems.empty())
+    {
+        return false;
+    }
+    itemId = mPendingUseItems.front();
+    mPendingUseItems.erase(mPendingUseItems.begin());
+    return true;
+}
+
+void InventoryUi::UpdateSubWindows(float screenWidthPx, float screenHeightPx, const InventoryEquipState& equipState)
+{
+    using Kimgane::Shared::Items::ItemId;
+
+    // 장착 상태는 여기서 바꾸지 않고 서버에 요청만 함. 성공하면 서버가 전체 상태를 보내서 화면이 갱신됨.
+    int clickedSlot = -1;
     if (mEquipmentWindow.IsOpen())
     {
-        const InventoryWindowAction action = mEquipmentWindow.Update(mPointer, screenWidthPx, screenHeightPx);
+        const InventoryWindowAction action =
+            mEquipmentWindow.Update(mPointer, screenWidthPx, screenHeightPx, equipState, clickedSlot);
         if (action == InventoryWindowAction::Confirm)
         {
-            mEquipState.equipment[static_cast<std::size_t>(mEquipmentWindow.GetTargetSlot())] =
-                mEquipmentWindow.GetItemId();
+            mPendingEquipRequests.push_back({false, mEquipmentWindow.GetTargetSlot(), mEquipmentWindow.GetItemId()});
         }
-        if (action != InventoryWindowAction::None)
+        else if (action == InventoryWindowAction::Unequip)
+        {
+            mPendingEquipRequests.push_back({false, clickedSlot, ItemId::None});
+        }
+        // 해제는 창을 열어둔 채로 (해제 후 바로 장착할 수 있게)
+        if (action == InventoryWindowAction::Confirm || action == InventoryWindowAction::Cancel)
         {
             mEquipmentWindow.Close();
         }
         return;
     }
 
-    const InventoryWindowAction action = mChipWindow.Update(mPointer, screenWidthPx, screenHeightPx, mEquipState);
+    const InventoryWindowAction action =
+        mChipWindow.Update(mPointer, screenWidthPx, screenHeightPx, equipState, clickedSlot);
     if (action == InventoryWindowAction::Confirm)
     {
-        mEquipState.chips[static_cast<std::size_t>(ChipWindowUi::FindEmptySlot(mEquipState))] = mChipWindow.GetItemId();
+        mPendingEquipRequests.push_back({true, ChipWindowUi::FindEmptySlot(equipState), mChipWindow.GetItemId()});
     }
-    if (action != InventoryWindowAction::None)
+    else if (action == InventoryWindowAction::Unequip)
+    {
+        mPendingEquipRequests.push_back({true, clickedSlot, ItemId::None});
+    }
+    if (action == InventoryWindowAction::Confirm || action == InventoryWindowAction::Cancel)
     {
         mChipWindow.Close();
     }
@@ -132,6 +167,17 @@ void InventoryUi::UpdateMainWindow(float screenWidthPx, float screenHeightPx, co
     }
 
     const InventoryItemView* selectedItem = FindSelectedItem(state);
+    if (mSelectedTabIndex == GENERAL_TAB_INDEX)
+    {
+        // 사용 요청만 모아두고, 수량은 서버 결과 패킷으로 갱신됨
+        if (InventoryUiDraw::WasButtonClicked(layout.ToScreen(USE_BUTTON_RECT), mPointer,
+                                              IsUseButtonEnabled(selectedItem)))
+        {
+            mPendingUseItems.push_back(selectedItem->itemId);
+        }
+        // TODO: 조합 규칙이 정해지면 '조합' 클릭 시 조합 창 연결 (지금은 IsCraftButtonEnabled가 항상 false)
+        return;
+    }
     if (!InventoryUiDraw::WasButtonClicked(layout.ToScreen(ACTION_BUTTON_RECT), mPointer,
                                            IsActionButtonEnabled(selectedItem)))
     {
@@ -167,8 +213,8 @@ void InventoryUi::Queue(Dx12Renderer& renderer, const InventoryUiState& state) c
     QueueBag(renderer, layout, tabItems, selectedIndex);
 
     // 장착 창은 인벤토리 위에 겹쳐 그림
-    mEquipmentWindow.Queue(renderer, mPointer, mEquipState);
-    mChipWindow.Queue(renderer, mPointer, mEquipState);
+    mEquipmentWindow.Queue(renderer, mPointer, state.equipState);
+    mChipWindow.Queue(renderer, mPointer, state.equipState);
 }
 
 UiPanelLayout InventoryUi::BuildLayout(float screenWidthPx, float screenHeightPx) noexcept
@@ -236,12 +282,25 @@ bool InventoryUi::IsActionButtonEnabled(const InventoryItemView* selectedItem) c
     switch (mSelectedTabIndex)
     {
     case EQUIPMENT_TAB_INDEX:
-        return GetItemEquipmentSlot(selectedItem->itemId) >= 0;
+        return Kimgane::Shared::Items::GetItemEquipmentSlot(selectedItem->itemId) !=
+               Kimgane::Shared::Items::EquipmentSlot::None;
     case CHIP_TAB_INDEX:
-        return GetItemChipPowerCost(selectedItem->itemId) > 0;
+        return Kimgane::Shared::Items::GetItemChipPowerCost(selectedItem->itemId) > 0;
     default:
-        return false; // TODO: 조합 규칙이 정해지면 조합 창 연결
+        return false; // 일반 탭은 사용·조합 버튼을 따로 판정
     }
+}
+
+bool InventoryUi::IsUseButtonEnabled(const InventoryItemView* selectedItem) noexcept
+{
+    return selectedItem != nullptr && selectedItem->quantity > 0 &&
+           InventoryUiSettings::IsItemUsable(selectedItem->itemId);
+}
+
+bool InventoryUi::IsCraftButtonEnabled(const InventoryItemView* selectedItem) noexcept
+{
+    (void)selectedItem;
+    return false; // TODO: 조합 규칙이 정해지면 조합 가능한 아이템인지 판정
 }
 
 void InventoryUi::QueueHeader(Dx12Renderer& renderer, const UiPanelLayout& layout) const
@@ -272,9 +331,20 @@ void InventoryUi::QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layou
                                selectedItem != nullptr ? selectedItem->iconPath : nullptr);
     renderer.QueueUiFillRect(layout.ToScreen(DETAIL_DIVIDER_RECT), DIVIDER_COLOR);
     // 아이템이 없어도 버튼 자리는 흐리게 보여줌
-    InventoryUiDraw::QueueButton(renderer, layout.ToScreen(ACTION_BUTTON_RECT), ACTION_BUTTON_LABELS[mSelectedTabIndex],
-                                 layout.ToScreenSize(BUTTON_FONT_SIZE), mPointer, IsActionButtonEnabled(selectedItem),
-                                 true);
+    const float buttonFontSizePx = layout.ToScreenSize(BUTTON_FONT_SIZE);
+    if (mSelectedTabIndex == GENERAL_TAB_INDEX)
+    {
+        InventoryUiDraw::QueueButton(renderer, layout.ToScreen(USE_BUTTON_RECT), USE_BUTTON_TEXT, buttonFontSizePx,
+                                     mPointer, IsUseButtonEnabled(selectedItem), true);
+        InventoryUiDraw::QueueButton(renderer, layout.ToScreen(CRAFT_BUTTON_RECT), CRAFT_BUTTON_TEXT, buttonFontSizePx,
+                                     mPointer, IsCraftButtonEnabled(selectedItem), true);
+    }
+    else
+    {
+        InventoryUiDraw::QueueButton(renderer, layout.ToScreen(ACTION_BUTTON_RECT),
+                                     ACTION_BUTTON_LABELS[mSelectedTabIndex], buttonFontSizePx, mPointer,
+                                     IsActionButtonEnabled(selectedItem), true);
+    }
 
     if (selectedItem == nullptr)
     {
@@ -293,7 +363,7 @@ void InventoryUi::QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layou
                          quantityFontSizePx, ALIGN_RIGHT, ALIGN_MIDDLE);
 
     // 칩은 장착 전력 줄을 하나 더
-    const int powerCost = GetItemChipPowerCost(item.itemId);
+    const int powerCost = Kimgane::Shared::Items::GetItemChipPowerCost(item.itemId);
     if (powerCost > 0)
     {
         renderer.QueueUiText(POWER_COST_LABEL_TEXT, layout.ToScreen(POWER_COST_LABEL_RECT), SUB_TEXT_COLOR,

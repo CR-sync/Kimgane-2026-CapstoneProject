@@ -160,6 +160,8 @@ void Server::HandleOpenItemBox(Session& session, int objectId)
               //<< " objectRemaining=" << (mWorld.FindObject(objectId) != nullptr)
               //<< " colliderRemaining=" << mWorld.GetMapCollision().GetWorld().ContainsBody(objectId) << '\n';
     session.SendOpenItemBoxResult(objectId, OpenItemBoxStatus::Success, reward, totalQuantity);
+    // 보상 지급 후 본인의 전체 보유량과 장착 상태 동기화함
+    session.SendInventoryState(*player);
 }
 
 void error_display(const wchar_t* msg, int err_no)

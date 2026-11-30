@@ -25,7 +25,7 @@ constexpr int ALIGN_MIDDLE = static_cast<int>(TextVerticalAlignment::Center);
 
 std::wstring FormatPower(int power)
 {
-    return std::to_wstring(power) + L" / " + std::to_wstring(InventoryUiSettings::CHIP_MAX_POWER);
+    return std::to_wstring(power) + L" / " + std::to_wstring(Kimgane::Shared::Items::CHIP_MAX_POWER);
 }
 } // namespace
 
@@ -55,16 +55,16 @@ int ChipWindowUi::FindEmptySlot(const InventoryEquipState& equipState) noexcept
 
 bool ChipWindowUi::CanEquip(const InventoryEquipState& equipState) const noexcept
 {
-    const int powerCost = InventoryUiSettings::GetItemChipPowerCost(mItemId);
+    const int powerCost = Kimgane::Shared::Items::GetItemChipPowerCost(mItemId);
     const auto equippedCount =
         static_cast<std::uint64_t>(std::count(equipState.chips.begin(), equipState.chips.end(), mItemId));
     return FindEmptySlot(equipState) >= 0 && powerCost > 0 &&
-           GetUsedPower(equipState) + powerCost <= InventoryUiSettings::CHIP_MAX_POWER &&
+           GetUsedPower(equipState) + powerCost <= Kimgane::Shared::Items::CHIP_MAX_POWER &&
            equippedCount < mOwnedQuantity; // 가진 개수보다 많이 꽂을 수 없음
 }
 
 InventoryWindowAction ChipWindowUi::Update(const UiPointerState& pointer, float screenWidthPx, float screenHeightPx,
-                                           const InventoryEquipState& equipState) const noexcept
+                                           const InventoryEquipState& equipState, int& clickedSlot) const noexcept
 {
     using namespace InventoryUiSettings;
 
@@ -74,6 +74,16 @@ InventoryWindowAction ChipWindowUi::Update(const UiPointerState& pointer, float 
     }
 
     const UiPanelLayout layout = BuildLayout(screenWidthPx, screenHeightPx);
+    // 장착된 칩 칸을 클릭하면 해제
+    for (int slotIndex = 0; slotIndex < CHIP_SLOT_COUNT; ++slotIndex)
+    {
+        if (equipState.chips[static_cast<std::size_t>(slotIndex)] != ItemId::None &&
+            InventoryUiDraw::WasButtonClicked(layout.ToScreen(CHIP_SLOT_RECTS[slotIndex]), pointer, true))
+        {
+            clickedSlot = slotIndex;
+            return InventoryWindowAction::Unequip;
+        }
+    }
     if (InventoryUiDraw::WasButtonClicked(layout.ToScreen(CHIP_CANCEL_BUTTON_RECT), pointer, true))
     {
         return InventoryWindowAction::Cancel;
@@ -103,7 +113,7 @@ void ChipWindowUi::Queue(Dx12Renderer& renderer, const UiPointerState& pointer,
                          layout.ToScreenSize(CHIP_TITLE_FONT_SIZE), ALIGN_LEFT, ALIGN_MIDDLE);
 
     // 칩 이름 | 장착 전력 N
-    const int powerCost = GetItemChipPowerCost(mItemId);
+    const int powerCost = Kimgane::Shared::Items::GetItemChipPowerCost(mItemId);
     renderer.QueueUiText(GetItemDisplayName(mItemId), layout.ToScreen(CHIP_ITEM_NAME_RECT), TEXT_COLOR,
                          layout.ToScreenSize(CHIP_ITEM_NAME_FONT_SIZE), ALIGN_LEFT, ALIGN_MIDDLE);
     renderer.QueueUiText(std::wstring(POWER_COST_LABEL_TEXT) + L" " + std::to_wstring(powerCost),
@@ -150,10 +160,11 @@ void ChipWindowUi::QueuePowerGauge(Dx12Renderer& renderer, const UiPanelLayout& 
     using namespace InventoryUiSettings;
 
     // 전력 1당 세그먼트 하나. 트랙 너비를 세그먼트 수로 나눠 같은 간격으로 반복.
+    constexpr int MAX_POWER = Kimgane::Shared::Items::CHIP_MAX_POWER; // 서버와 같은 최대 전력
     const DirectX::XMFLOAT4 track = CHIP_POWER_TRACK_RECT;
     const float segmentWidth =
-        (track.z - POWER_SEGMENT_GAP * static_cast<float>(CHIP_MAX_POWER - 1)) / static_cast<float>(CHIP_MAX_POWER);
-    for (int segmentIndex = 0; segmentIndex < CHIP_MAX_POWER; ++segmentIndex)
+        (track.z - POWER_SEGMENT_GAP * static_cast<float>(MAX_POWER - 1)) / static_cast<float>(MAX_POWER);
+    for (int segmentIndex = 0; segmentIndex < MAX_POWER; ++segmentIndex)
     {
         const wchar_t* imagePath = POWER_SEGMENT_EMPTY_PATH;
         if (segmentIndex < usedPower)
@@ -183,7 +194,7 @@ int ChipWindowUi::GetUsedPower(const InventoryEquipState& equipState) noexcept
     int usedPower = 0;
     for (const ItemId chipItemId : equipState.chips)
     {
-        usedPower += InventoryUiSettings::GetItemChipPowerCost(chipItemId);
+        usedPower += Kimgane::Shared::Items::GetItemChipPowerCost(chipItemId);
     }
     return usedPower;
 }
