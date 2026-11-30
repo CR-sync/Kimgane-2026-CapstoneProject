@@ -38,7 +38,9 @@ const char* ToItemName(ItemId itemId) noexcept
     case ItemId::HpPotion:
         return "체력 포션";
     case ItemId::Chip:
-        return "칩";
+        return "방벽 칩";
+    case ItemId::DetectionChip:
+        return "스캔 칩";
     case ItemId::Armor:
         return "방어구";
     default:
@@ -107,11 +109,14 @@ void PlayerInteraction::UpdateQuickSlotSelection() noexcept
     }
 }
 
-void PlayerInteraction::HandleActions(const LocalPlayer* localPlayer, const Camera* camera)
+void PlayerInteraction::HandleActions(const LocalPlayer* localPlayer, const Camera* camera, bool canShoot)
 {
     if (localPlayer != nullptr)
     {
-        TryHandleShoot(*localPlayer, camera);
+        if (canShoot)
+        {
+            TryHandleShoot(*localPlayer, camera);
+        }
         HandleInteractInput(*localPlayer);
     }
     HandleOpenItemBoxResults();
@@ -305,7 +310,7 @@ void PlayerInteraction::HandleInteractInput(const LocalPlayer& localPlayer)
     // 1순위: 퀵슬롯에서 소모 아이템을 골라 둔 상태면 발판·상자보다 아이템 사용이 먼저
     // 수량 차감·효과 적용은 서버가 하고, 결과 패킷의 수량으로 퀵슬롯이 갱신됩니다.
     // 서버가 사용을 거절해도(변이 0 등) 요청을 보낸 순간 선택을 풀어서, 연타로 다음 칸 아이템이 쓰이지 않게 합니다.
-    switch (GetSelectedUsableItemId())
+    switch (GetSelectedItemId())
     {
     case ItemId::PuriSyringe:
         mNetworkManager->SendUsePuriSyringe();
@@ -338,7 +343,7 @@ void PlayerInteraction::HandleInteractInput(const LocalPlayer& localPlayer)
     mNetworkManager->SendOpenItemBox(bestItemBoxId);
 }
 
-ItemId PlayerInteraction::GetSelectedUsableItemId() const
+ItemId PlayerInteraction::GetSelectedItemId() const noexcept
 {
     if (mNetworkManager == nullptr || mSelectedQuickSlotIndex == PlayerHudSettings::NO_SELECTED_QUICK_SLOT)
     {
@@ -354,19 +359,7 @@ ItemId PlayerInteraction::GetSelectedUsableItemId() const
     }
 
     const ItemId itemId = acquireOrder[slotIndex];
-    if (mNetworkManager->GetItemQuantity(itemId) == 0)
-    {
-        return ItemId::None;
-    }
-
-    // 서버에 사용 패킷이 있는 소모 아이템만 F로 사용. 나머지(HP 포션 등)는 패킷이 생기면 case 추가.
-    switch (itemId)
-    {
-    case ItemId::PuriSyringe:
-        return itemId;
-    default:
-        return ItemId::None;
-    }
+    return mNetworkManager->GetItemQuantity(itemId) > 0 ? itemId : ItemId::None;
 }
 
 void PlayerInteraction::HandleOpenItemBoxResults()

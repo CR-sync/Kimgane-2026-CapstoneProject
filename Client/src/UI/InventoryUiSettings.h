@@ -148,7 +148,7 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::HpPotion:
         return L"체력 회복약";
     case ItemId::Chip:
-        return L"능력 칩";
+        return L"방벽 칩";
     case ItemId::Armor:
         return L"방어구";
     case ItemId::PuriSyringe:
@@ -160,7 +160,7 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::AssaultRifle:
         return L"돌격 소총";
     case ItemId::DetectionChip:
-        return L"탐지 칩";
+        return L"스캔 칩";
     default:
         return L"알 수 없는 아이템";
     }
@@ -175,7 +175,7 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::HpPotion:
         return L"체력을 회복하는 의료용 약품입니다.";
     case ItemId::Chip:
-        return L"칩 슬롯에 장착하는 능력 모듈입니다.";
+        return L"E를 누르는 동안 전방에 방벽을 펼칩니다.";
     case ItemId::Armor:
         return L"몸을 보호하는 금속 방어구입니다.";
     case ItemId::PuriSyringe:
@@ -187,7 +187,7 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::AssaultRifle:
         return L"연사가 가능한 돌격 소총입니다.";
     case ItemId::DetectionChip:
-        return L"주변 적을 탐지하는 칩입니다.";
+        return L"Q를 눌러 벽 뒤의 적을 잠시 표시합니다.";
     default:
         return L"";
     }

@@ -158,6 +158,11 @@ void ClientApplication::CreateTestAssets()
     mPurifierMesh = ObjModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::PURIFIER_MODEL_PATH);
     mPurifierTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::PURIFIER_TEXTURE_PATH);
     mPurifierTextureGpuHandle = mRenderer.CreateTextureView(*mPurifierTexture);
+
+    mBarrierFieldMesh = ObjModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::BARRIER_FIELD_MODEL_PATH);
+    mBarrierFieldTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(),
+                                         TestSceneSettings::BARRIER_FIELD_TEXTURE_PATH);
+    mBarrierFieldTextureGpuHandle = mRenderer.CreateTextureView(*mBarrierFieldTexture);
     mUiMesh = Mesh::CreateCube(mRenderer.GetDevice(), 1.0F);
     mTerrainHeightMap = std::make_shared<TerrainHeightMap>(Kimgane::Shared::World::LoadTestMapTerrain());
     mLunarTerrain = LunarTerrainRenderer::Create(mRenderer, *mTerrainHeightMap);
@@ -193,6 +198,8 @@ void ClientApplication::BuildGameScene(GameScene& scene)
                 mMutationPlayerTextureGpuHandle,
                 mPurifierMesh,
                 mPurifierTextureGpuHandle,
+                mBarrierFieldMesh,
+                mBarrierFieldTextureGpuHandle,
                 mLunarTerrain,
                 mTerrainHeightMap,
                 mInputManager,
@@ -280,8 +287,15 @@ void ClientApplication::SendInventoryRequests()
     InventoryEquipRequest request;
     while (mInventoryUi.PopEquipRequest(request))
     {
-        mNetwork.SendSetEquipped(request.isChip ? EquipTarget::Chip : EquipTarget::Equipment,
-                                 static_cast<std::uint8_t>(request.slotIndex), request.itemId);
+        if (request.isChip && mActiveSceneType == ActiveSceneType::LocalGame && mActiveGameScene != nullptr)
+        {
+            mActiveGameScene->ApplyLocalChipEquip(request);
+        }
+        else
+        {
+            mNetwork.SendSetEquipped(request.isChip ? EquipTarget::Chip : EquipTarget::Equipment,
+                                     static_cast<std::uint8_t>(request.slotIndex), request.itemId);
+        }
     }
 
     // 결과 큐가 쌓이지 않게 비움. 성공이면 전체 상태 패킷이 따로 오므로 할 일 없음.
@@ -379,6 +393,10 @@ void ClientApplication::UpdateAndRender()
     mNetwork.Update(deltaTimeSec);
     ApplyNetworkPlayerLocations();
     UpdateCamera(deltaTimeSec);
+    if (mActiveSceneType != ActiveSceneType::Title && mActiveGameScene != nullptr)
+    {
+        mActiveGameScene->UpdateDetectionPulse(!mSettingsOverlayVisible);
+    }
     Render();
     UpdateWindowTitle(deltaTimeSec);
 }
@@ -516,7 +534,6 @@ void ClientApplication::Render()
         return;
     }
 
-    SyncCameraToScene();
     mRenderer.BeginFrame();
 
     const Camera* activeCamera = GetActiveSceneCamera();
@@ -535,7 +552,24 @@ void ClientApplication::Render()
         mRenderer.SetCrosshairVisible(false);
     }
     mRenderer.RenderScene(*activeScene, RenderPass::World, !mSettingsOverlayVisible);
+    if (!mSettingsOverlayVisible && mActiveSceneType != ActiveSceneType::Title && mActiveGameScene != nullptr)
+    {
+        const float opacity = mActiveGameScene->GetDetectionPulseOpacity();
+        if (opacity > 0.0F)
+        {
+            std::vector<const GameObject*> targets;
+            mActiveGameScene->CollectDetectionPulseTargets(targets);
+            mRenderer.RenderDetectionPulse(*activeScene, targets, opacity);
+        }
+    }
     mRenderer.RenderScene(*activeScene, RenderPass::World, false, MeshPrimitiveTopology::LineList);
+    if (!mSettingsOverlayVisible)
+    {
+        if (const GameScene* gameScene = GetActiveGameScene())
+        {
+            mRenderer.RenderBarrierField(gameScene->GetBarrierFieldView());
+        }
+    }
 
     if (mSettingsOverlayVisible)
     {

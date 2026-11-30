@@ -115,6 +115,9 @@ private:
     std::shared_ptr<Mesh> mPurifierMesh;
     std::shared_ptr<Texture> mPurifierTexture;
     D3D12_GPU_DESCRIPTOR_HANDLE mPurifierTextureGpuHandle = {};
+    std::shared_ptr<Mesh> mBarrierFieldMesh;
+    std::shared_ptr<Texture> mBarrierFieldTexture;
+    D3D12_GPU_DESCRIPTOR_HANDLE mBarrierFieldTextureGpuHandle = {};
     std::shared_ptr<LunarTerrainRenderer> mLunarTerrain;
     std::shared_ptr<Texture> mSkyboxTexture;
     D3D12_GPU_DESCRIPTOR_HANDLE mSkyboxTextureGpuHandle = {};
