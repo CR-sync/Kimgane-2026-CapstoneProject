@@ -767,7 +767,7 @@ void Dx12Renderer::CreatePipelineObjects()
     overlayBlendDescription.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
     overlayBlendDescription.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 
-    const auto barrierPixelShader = ShaderCompiler::CompileFromFile(L"Assets/Shaders/BarrierField.hlsl", "PSMain", "ps_5_0");
+    const auto barrierPixelShader = ShaderCompiler::CompileFromFile(L"Assets/Shaders/BarrierField.hlsl", "PSBarrier", "ps_5_0");
     auto barrierPipelineDescription = pipelineStateDescription;
     barrierPipelineDescription.PS = {barrierPixelShader->GetBufferPointer(), barrierPixelShader->GetBufferSize()};
     barrierPipelineDescription.BlendState = overlayBlendDescription;
