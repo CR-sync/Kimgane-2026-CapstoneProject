@@ -58,7 +58,7 @@ float4 PSTerrain(PSInput input) : SV_TARGET
 {
     float3 p = input.positionW;
     float3 geometricNormal = normalize(input.normalW);
-    float distanceM = length(CAMERA_POSITION_SPECULAR_POWER.xyz - p);
+    float distanceM = length(GetCameraPositionW() - p);
     float3 axes = pow(abs(geometricNormal), 4);
     axes /= max(dot(axes, float3(1, 1, 1)), 0.0001);
 
@@ -104,21 +104,21 @@ float4 PSTerrain(PSInput input) : SV_TARGET
     float3 normalW = normalize(geometricNormal + perturbation * lerp(1.0, 0.35, roadWeight));
     float3 arh = dustArh * dustWeight + rockArh * rockWeight + gravelArh * gravelWeight;
 
-    float3 light = normalize(-LIGHT_DIRECTION_INTENSITY.xyz);
+    float3 light = GetSunDirectionW();
+    float3 sunRadiance = GetSunRadiance();
     float diffuse = saturate(dot(normalW, light));
     // 넓고 차가운 보조광과 살짝 단계를 준 확산광으로 분화구의 스타일 있는 형태를 살림.
     float shapedDiffuse = lerp(diffuse, smoothstep(0.05, 0.92, diffuse), 0.3);
-    float3 ambient = float3(0.56, 0.68, 0.94) * (LIGHT_COLOR_AMBIENT.a + 0.09 * saturate(normalW.y));
-    float3 color = albedo * (ambient * arh.r + LIGHT_COLOR_AMBIENT.rgb * shapedDiffuse * LIGHT_DIRECTION_INTENSITY.a);
-    float3 view = normalize(CAMERA_POSITION_SPECULAR_POWER.xyz - p);
+    float3 ambient = SKY_AMBIENT_COLOR * (GetAmbientStrength() + 0.09 * saturate(normalW.y));
+    float3 color = albedo * (ambient * arh.r + sunRadiance * shapedDiffuse);
+    float3 view = normalize(GetCameraPositionW() - p);
     float3 halfDirection = normalize(light + view);
     float roughness = clamp(arh.g, 0.1, 1);
     // 달 재질 3종은 모두 비금속(metallic=0)이고 스스로 빛나지 않음.
     float specular = pow(saturate(dot(normalW, halfDirection)), lerp(96.0, 8.0, roughness))
         * 0.04 * (1.0 - roughness) * diffuse;
-    color += specular * LIGHT_COLOR_AMBIENT.rgb * LIGHT_DIRECTION_INTENSITY.a;
-    // 거리 안개를 약하게 넣음. 지형 셰이더에만 둬서 UI와 소품은 원래 재질 그대로 그려짐.
-    float haze = 0.26 * smoothstep(100.0, 450.0, distanceM);
-    color = lerp(color, float3(0.12, 0.17, 0.26), haze);
-    return float4(color, 1);
+    color += specular * sunRadiance;
+    // 거리 안개는 오브젝트와 같은 공용 함수를 씀 (Lighting.hlsli)
+    color = ApplyDistanceHaze(color, distanceM);
+    return float4(FinishColor(color), 1);
 }

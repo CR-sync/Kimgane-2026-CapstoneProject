@@ -85,7 +85,7 @@ namespace Kimgane::Client
     } // namespace
 
     std::shared_ptr<Texture> Texture::Load(ID3D12Device& device, ID3D12CommandQueue& commandQueue,
-                                           const std::filesystem::path& filePath)
+                                           const std::filesystem::path& filePath, bool isColorTexture)
     {
         const std::filesystem::path ddsPath = ResolveDdsPath(filePath);
         if (ddsPath.empty())
@@ -97,8 +97,12 @@ namespace Kimgane::Client
         std::unique_ptr<std::uint8_t[]> ddsData;
         std::vector<D3D12_SUBRESOURCE_DATA> subresources;
         bool isCubeMap = false;
-        ThrowIfFailed(DirectX::LoadDDSTextureFromFile(&device, ddsPath.c_str(), &texture, ddsData, subresources,
-                                                     0, nullptr, &isCubeMap));
+        // 색 텍스처는 sRGB 포맷으로 만들어서 GPU가 샘플링할 때 선형 값으로 바꿔 주게 함
+        const DirectX::DDS_LOADER_FLAGS loadFlags =
+            isColorTexture ? DirectX::DDS_LOADER_FORCE_SRGB : DirectX::DDS_LOADER_DEFAULT;
+        ThrowIfFailed(DirectX::LoadDDSTextureFromFileEx(&device, ddsPath.c_str(), 0, D3D12_RESOURCE_FLAG_NONE,
+                                                       loadFlags, &texture, ddsData, subresources, nullptr,
+                                                       &isCubeMap));
 
         UploadTextureData(device, commandQueue, *texture.Get(), subresources);
 

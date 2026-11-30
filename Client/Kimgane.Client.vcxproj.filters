@@ -503,6 +503,9 @@
     <None Include="..\Shared\Terrain\terrain_100x100.raw">
       <Filter>Assets</Filter>
     </None>
+    <None Include="..\Assets\Shaders\Lighting.hlsli">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="..\Assets\Shaders\LitColor.hlsl">
       <Filter>Shaders</Filter>
     </None>
