@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <array>
 #include <DirectXMath.h>
 #include <WinSock2.h>
 #include <queue>
@@ -59,6 +60,14 @@ namespace Kimgane::Client
         void SendRotate(float yaw);
         void SendJump();
         void SendOpenItemBox(int objectId);
+        // itemId가 None이면 해당 슬롯 해제. 요청만 보내고 서버 응답으로 상태를 갱신.
+        void SendSetChipSlot(std::uint32_t requestId, std::uint8_t slotIndex,
+            Kimgane::Shared::Items::ItemId itemId);
+        bool GetChipSlotResult(S2C_SetChipSlotResult& result);
+        [[nodiscard]] const std::array<Kimgane::Shared::Items::ItemId, CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
+        {
+            return mEquippedChips;
+        }
         void SendStartPurification();
         void SendUsePuriSyringe();
         bool GetOpenItemBoxResult(S2C_OpenItemBoxResult& result);
@@ -131,6 +140,9 @@ namespace Kimgane::Client
         // 클라에서만 기억하는 획득 순서 (서버는 순서를 모름 → 재접속하면 초기화)
         std::vector<Kimgane::Shared::Items::ItemId> mItemAcquireOrder;
         std::queue<S2C_OpenItemBoxResult> mOpenItemBoxResults;
+        // 서버가 반환한 전체 장착 슬롯과 아직 꺼내지 않은 요청 결과
+        std::array<Kimgane::Shared::Items::ItemId, CHIP_SLOT_COUNT> mEquippedChips = {};
+        std::queue<S2C_SetChipSlotResult> mChipSlotResults;
 
         int mReadCursor = 0;
 
