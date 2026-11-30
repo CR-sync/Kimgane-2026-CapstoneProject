@@ -6,6 +6,7 @@
 #include "../Camera/Camera.h"
 #include "../Camera/SpringArmCamera.h"
 #include "../Debug/ColliderDebugDrawSystem.h"
+#include "../Gameplay/BarrierField.h"
 #include "../Gameplay/LocalPlayer.h"
 #include "../Rendering/LunarEnvironment.h"
 #include "../Terrain/TerrainHeightMap.h"
@@ -46,6 +47,8 @@ public:
                D3D12_GPU_DESCRIPTOR_HANDLE mutationPlayerTextureGpuHandle, // 중간 변이 플레이어 텍스처 SRV 핸들
                std::shared_ptr<Mesh> purifierMesh,          // 정화기 메쉬
                D3D12_GPU_DESCRIPTOR_HANDLE purifierTextureGpuHandle, // 정화기 텍스처 SRV 핸들
+               std::shared_ptr<Mesh> barrierFieldMesh,
+               D3D12_GPU_DESCRIPTOR_HANDLE barrierFieldTexture,
                std::shared_ptr<LunarTerrainRenderer> terrainRenderer,
                std::shared_ptr<const TerrainHeightMap> terrainHeightMap,
                const InputManager& inputManager,
@@ -63,6 +66,7 @@ public:
     [[nodiscard]] DirectX::XMFLOAT3 GetCameraTargetPositionM() const noexcept;
     [[nodiscard]] DirectX::XMFLOAT3 GetLocalPlayerPositionM() const noexcept;
     [[nodiscard]] float GetLocalPlayerYaw() const noexcept;
+    [[nodiscard]] BarrierFieldView GetBarrierFieldView() const noexcept;
     // 하단 HUD에 표시할 체력·이동속도·퀵슬롯 수량을 모음
     [[nodiscard]] PlayerHudState BuildPlayerHudState() const;
     // I키 인벤토리 창에 표시할 보유 아이템(획득 순서)을 모음
@@ -79,7 +83,10 @@ protected:
 
 private:
     // 마우스 입력으로 3인칭 카메라를 회전시키고 로컬 플레이어를 따라가게 함. 오브젝트 갱신 직후 호출.
-    void UpdateGameplayCamera(float deltaTimeSec) noexcept;
+    void UpdateGameplayCamera(float deltaTimeSec, bool barrierRequested) noexcept;
+    [[nodiscard]] bool IsBarrierSelected() const noexcept;
+    [[nodiscard]] DirectX::XMFLOAT3 GetBarrierForward() const noexcept;
+    void FireLocalBarrierTestShot();
     // 정화기 모델 배치. 충돌은 mMapCollision.Load()가 Shared 값으로 등록함.
     void CreatePurifier(std::shared_ptr<Mesh> mesh, D3D12_GPU_DESCRIPTOR_HANDLE textureGpuHandle);
     // 서버가 보낸 내 변이 수치로 이동속도 배율과 외형을 맞춤.
@@ -95,6 +102,9 @@ private:
     Kimgane::Shared::World::TestMapCollision mMapCollision;
     NetworkObjectSync mNetworkObjects;
     PlayerInteraction mInteraction;
+    BarrierField mBarrierField;
+    const wchar_t* mBarrierTestResult = nullptr;
+    float mBarrierTestResultRemainingSec = 0.0F;
     bool mIsLocalPlayerCollidingWithHouse = false; // 집 접촉 로그를 처음 닿을 때만 찍기 위한 상태
     LocalPlayer* mLocalPlayer = nullptr;
     Kimgane::Shared::Physics::FixedStepClock mPhysicsClock;

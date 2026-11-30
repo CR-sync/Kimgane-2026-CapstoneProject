@@ -5,6 +5,7 @@
 #include <d2d1_1helper.h>
 
 #include "../Camera/Camera.h"
+#include "../Gameplay/BarrierField.h"
 #include "../Scene/Scene.h"
 #include "../Terrain/LunarTerrainRenderer.h"
 #include "../UI/DamageNumber.h"
@@ -318,6 +319,26 @@ void Dx12Renderer::RenderScene(const Scene& scene,
         QueueHealthBarCommands(scene);
         QueueDamageNumberCommands(scene);
     }
+}
+
+void Dx12Renderer::RenderBarrierField(const BarrierFieldView& view)
+{
+    if (view.mesh == nullptr || view.texture.ptr == 0)
+    {
+        return;
+    }
+
+    // 월드 패스에서 설정한 카메라 상수와 깊이 버퍼를 그대로 사용합니다.
+    mCommandList->SetPipelineState(mBarrierFieldPipelineState.Get());
+    ObjectShaderConstants constants = {};
+    constants.world = view.world;
+    constants.baseColor.w = view.opacity;
+    constants.emission = view.impact;
+    mCommandList->SetGraphicsRoot32BitConstants(RenderRootParameter::OBJECT,
+                                                RenderRootParameter::OBJECT_CONSTANTS_32BIT_COUNT,
+                                                &constants, 0);
+    mCommandList->SetGraphicsRootDescriptorTable(RenderRootParameter::TEXTURE, view.texture);
+    view.mesh->Render(*mCommandList.Get());
 }
 
 void Dx12Renderer::EndFrame()
@@ -745,6 +766,15 @@ void Dx12Renderer::CreatePipelineObjects()
     overlayBlendDescription.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
     overlayBlendDescription.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
     overlayBlendDescription.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+
+    const auto barrierPixelShader = ShaderCompiler::CompileFromFile(L"Assets/Shaders/BarrierField.hlsl", "PSMain", "ps_5_0");
+    auto barrierPipelineDescription = pipelineStateDescription;
+    barrierPipelineDescription.PS = {barrierPixelShader->GetBufferPointer(), barrierPixelShader->GetBufferSize()};
+    barrierPipelineDescription.BlendState = overlayBlendDescription;
+    barrierPipelineDescription.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    barrierPipelineDescription.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    ThrowIfFailed(mDevice->CreateGraphicsPipelineState(&barrierPipelineDescription,
+                                                        IID_PPV_ARGS(&mBarrierFieldPipelineState)));
 
     D3D12_DEPTH_STENCIL_DESC overlayDepthStencilDescription = depthStencilDescription;
     overlayDepthStencilDescription.DepthEnable = FALSE;

@@ -33,6 +33,7 @@
 namespace Kimgane::Client
 {
 class Camera;
+struct BarrierFieldView;
 class GameObject;
 class Scene;
 class TextLabel;
@@ -64,6 +65,7 @@ public:
     void Render(const Scene& scene);
     void BeginFrame();
     void RenderSkybox(const Camera& camera, D3D12_GPU_DESCRIPTOR_HANDLE cubeTexture);
+    void RenderBarrierField(const BarrierFieldView& view);
     void RenderScene(const Scene& scene,
                      RenderPass pass = RenderPass::World,
                      bool includeText = true,
@@ -221,6 +223,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mTerrainPipelineState;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mLinePipelineState;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mOverlayPipelineState;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> mBarrierFieldPipelineState;
     Microsoft::WRL::ComPtr<ID2D1Factory1> mD2dFactory;
     Microsoft::WRL::ComPtr<ID2D1Device> mD2dDevice;
     Microsoft::WRL::ComPtr<ID2D1DeviceContext> mD2dContext;

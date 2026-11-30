@@ -17,6 +17,7 @@
 
 #include <DirectXMath.h>
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -27,6 +28,14 @@ namespace
 {
 namespace SharedPhysics = Kimgane::Shared::Physics;
 namespace MapSettings = Kimgane::Shared::World::TestMapSettings;
+namespace Raycast = SharedPhysics::RaycastQueries;
+using Kimgane::Shared::Items::ItemId;
+
+constexpr int LOCAL_BARRIER_SLOT = 0;
+constexpr float BARRIER_HEIGHT_M = 1.12F;
+constexpr float BARRIER_FORWARD_OFFSET_M = 0.72F;
+constexpr float TEST_SHOT_RANGE_M = 6.0F;
+constexpr float TEST_SHOT_RESULT_SECONDS = 1.4F;
 } // namespace
 
 void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
@@ -44,6 +53,8 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
                       D3D12_GPU_DESCRIPTOR_HANDLE mutationPlayerTextureGpuHandle, // 중간 변이 플레이어 텍스처 SRV 핸들
                       std::shared_ptr<Mesh> purifierMesh,          // 정화기 메쉬
                       D3D12_GPU_DESCRIPTOR_HANDLE purifierTextureGpuHandle, // 정화기 텍스처 SRV 핸들
+                      std::shared_ptr<Mesh> barrierFieldMesh,
+                      D3D12_GPU_DESCRIPTOR_HANDLE barrierFieldTexture,
                       std::shared_ptr<LunarTerrainRenderer> terrainRenderer,
                       std::shared_ptr<const TerrainHeightMap> terrainHeightMap,
                       const InputManager& inputManager,
@@ -82,6 +93,9 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
         Kimgane::Shared::Geometry::CollisionBoxLoader::Load(Kimgane::Shared::Items::ItemBoxAssetSettings::COLLISION_PATH);
     mNetworkObjects.Reset(*this, networkManager, mMapCollision.GetWorld(), std::move(networkObjectAssets));
     mInteraction.Reset(inputManager, networkManager, mMapCollision, mNetworkObjects);
+    mBarrierField.Reset(std::move(barrierFieldMesh), barrierFieldTexture);
+    mBarrierTestResult = nullptr;
+    mBarrierTestResultRemainingSec = 0.0F;
 
     DirectionalLight& light = GetDirectionalLight();
     light.SetDirection({0.65F, -0.8F, 0.45F});
@@ -138,11 +152,16 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
     }
     mInteraction.UpdateQuickSlotSelection();
 
+    const bool barrierSelected = IsBarrierSelected();
+    const InputState input = mInputManager != nullptr ? mInputManager->GetState() : InputState{};
+    const bool barrierRequested = barrierSelected && input.mAimDown && mLocalPlayer != nullptr &&
+                                  mLocalPlayer->IsActive();
+
     // 컨트롤러가 이번 프레임 이동 입력을 만들기 전에 서버 변이 속도 배율을 반영함.
     SyncLocalPlayerMoveSpeed();
     // 입력/카메라는 렌더 프레임마다 갱신하고 캐릭터 물리는 누적 시간에 따라 60Hz로 처리.
     Scene::Update(deltaTimeSec);
-    UpdateGameplayCamera(deltaTimeSec);
+    UpdateGameplayCamera(deltaTimeSec, barrierRequested);
     for (DamageNumber& damageNumber : mDamageNumbers)
     {
         damageNumber.Update(deltaTimeSec);
@@ -160,6 +179,14 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
     mColliderDebugDraw.Sync(*this, mMapCollision.GetWorld(), GetLocalPlayerPositionM());
 
     LogLocalPlayerHouseContact();
+
+    mBarrierField.Update(deltaTimeSec, barrierRequested);
+    mBarrierTestResultRemainingSec = std::max(0.0F, mBarrierTestResultRemainingSec - deltaTimeSec);
+    if (!UsesNetworkInput() && barrierSelected && input.mShootPressed && mLocalPlayer != nullptr &&
+        mLocalPlayer->IsActive())
+    {
+        FireLocalBarrierTestShot();
+    }
 
     mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera());
     RefreshLocalPlayerMutationAppearance();
@@ -188,7 +215,7 @@ std::span<const DamageNumber> GameScene::GetDamageNumbers() const noexcept
     return mDamageNumbers;
 }
 
-void GameScene::UpdateGameplayCamera(float deltaTimeSec) noexcept
+void GameScene::UpdateGameplayCamera(float deltaTimeSec, bool barrierRequested) noexcept
 {
     if (mInputManager == nullptr || mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive())
     {
@@ -199,7 +226,7 @@ void GameScene::UpdateGameplayCamera(float deltaTimeSec) noexcept
     const InputState inputState = mInputManager->GetState();
     mGameplayCamera->RotateYawRad(-inputState.mMouseDeltaPx.x * CameraSettings::MOUSE_ORBIT_SENSITIVITY_RAD_PER_PX);
     mGameplayCamera->RotatePitchRad(-inputState.mMouseDeltaPx.y * CameraSettings::MOUSE_ORBIT_SENSITIVITY_RAD_PER_PX);
-    mGameplayCamera->SetAiming(inputState.mAimDown);
+    mGameplayCamera->SetAiming(inputState.mAimDown && !barrierRequested);
     mGameplayCamera->Update(deltaTimeSec);
     mGameplayCamera->UpdateEye(
         VectorMath::Add(mLocalPlayer->GetTransform().GetPositionM(), TestSceneSettings::PLAYER_CAMERA_TARGET_OFFSET_M));
@@ -270,6 +297,66 @@ float GameScene::GetLocalPlayerYaw() const noexcept
     return mLocalPlayer->GetYawRad();
 }
 
+bool GameScene::IsBarrierSelected() const noexcept
+{
+    if (!UsesNetworkInput())
+    {
+        return mInteraction.GetSelectedQuickSlotIndex() == LOCAL_BARRIER_SLOT;
+    }
+    return mNetworkManager != nullptr && mNetworkManager->IsConnected() &&
+           mInteraction.GetSelectedItemId() == ItemId::Chip;
+}
+
+DirectX::XMFLOAT3 GameScene::GetBarrierForward() const noexcept
+{
+    const auto& cameraForward = mGameplayCamera->GetForward();
+    return VectorMath::NormalizeOrFallback({cameraForward.x, 0.0F, cameraForward.z},
+                                           {std::sin(GetLocalPlayerYaw()), 0.0F, std::cos(GetLocalPlayerYaw())});
+}
+
+BarrierFieldView GameScene::GetBarrierFieldView() const noexcept
+{
+    if (mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive() ||
+        (UsesNetworkInput() && (mNetworkManager == nullptr || !mNetworkManager->IsConnected())))
+    {
+        return {};
+    }
+
+    const auto forward = GetBarrierForward();
+    auto centerM = VectorMath::Add(GetLocalPlayerRenderPositionM(),
+                                   VectorMath::Scale(forward, BARRIER_FORWARD_OFFSET_M));
+    centerM.y += BARRIER_HEIGHT_M;
+    return mBarrierField.BuildView(centerM, std::atan2(forward.x, forward.z));
+}
+
+void GameScene::FireLocalBarrierTestShot()
+{
+    const auto forward = GetBarrierForward();
+    auto targetM = GetLocalPlayerRenderPositionM();
+    targetM.y += BARRIER_HEIGHT_M;
+    Raycast::Ray ray{ToSharedVec3(VectorMath::Add(targetM, VectorMath::Scale(forward, TEST_SHOT_RANGE_M))),
+                     ToSharedVec3(VectorMath::Scale(forward, -1.0F)), TEST_SHOT_RANGE_M};
+
+    // 지형·벽이 먼저 맞으면 그 이후의 방벽은 시험탄을 막지 못합니다.
+    Raycast::RaycastHit worldHit{};
+    const bool worldOccluded = Raycast::RaycastClosest(ray, mMapCollision.GetWorld().GetBodies(),
+                                                       MapSettings::LOCAL_PLAYER_COLLIDER_ID, worldHit);
+    if (worldOccluded)
+    {
+        ray.maxDistanceM = worldHit.distanceM;
+    }
+
+    if (mBarrierField.TryBlock(ray, GetBarrierFieldView()))
+    {
+        mBarrierTestResult = L"방벽이 시험탄을 차단했습니다";
+    }
+    else
+    {
+        mBarrierTestResult = worldOccluded ? L"지형이 시험탄을 차단했습니다" : L"시험탄이 플레이어에게 도달했습니다";
+    }
+    mBarrierTestResultRemainingSec = TEST_SHOT_RESULT_SECONDS;
+}
+
 PlayerHudState GameScene::BuildPlayerHudState() const
 {
     PlayerHudState state;
@@ -306,9 +393,20 @@ PlayerHudState GameScene::BuildPlayerHudState() const
         state.moveSpeedMps = mLocalPlayer->GetMoveSpeedMps();
     }
 
-    // 퀵슬롯: 인벤토리에 처음 들어온 순서대로 1번 칸부터 채움. 남는 칸은 빈 칸.
-    // 같은 아이템을 또 얻으면 칸은 그대로이고 수량만 늘어남 (매 프레임 다시 채우므로 실시간 반영).
-    if (mNetworkManager != nullptr)
+    if (IsBarrierSelected() && state.interactionPrompt == nullptr)
+    {
+        state.interactionPromptWidthPx = PlayerHudSettings::BARRIER_PROMPT_WIDTH_PX;
+        state.interactionPrompt = UsesNetworkInput() ? L"[우클릭 유지] 방벽 전개" :
+            (mBarrierTestResultRemainingSec > 0.0F ? mBarrierTestResult : L"[우클릭] 방벽   [좌클릭] 시험탄");
+    }
+
+    // 로컬 모드는 방벽을 즉시 시험할 수 있게 첫 칸에 칩을 제공합니다.
+    if (!UsesNetworkInput())
+    {
+        state.quickSlots[LOCAL_BARRIER_SLOT] = {ItemId::Chip, PlayerHudSettings::GetItemIconPath(ItemId::Chip), 1};
+    }
+    // 온라인 퀵슬롯은 서버 인벤토리 획득 순서를 유지합니다.
+    else if (mNetworkManager != nullptr)
     {
         size_t slotIndex = 0;
         for (const Kimgane::Shared::Items::ItemId itemId : mNetworkManager->GetItemAcquireOrder())

@@ -40,6 +40,8 @@ inline const DirectX::XMFLOAT4 ITEM_BOX_BASE_COLOR_LINEAR = {1.0F, 1.0F, 1.0F, 1
 inline constexpr wchar_t ITEM_BOX_TEXTURE_PATH[] = L"Assets/ItemBox/textures/S07_BaseColor";
 inline constexpr wchar_t PURIFIER_MODEL_PATH[] = L"Assets/NR01_Nerea_Purifier_Package/obj/NR01_Purifier_LOD0";
 inline constexpr wchar_t PURIFIER_TEXTURE_PATH[] = L"Assets/NR01_Nerea_Purifier_Package/textures/NR01_Purifier_BaseColor";
+inline constexpr wchar_t BARRIER_FIELD_MODEL_PATH[] = L"Assets/Models/nerea-barrier-field";
+inline constexpr wchar_t BARRIER_FIELD_TEXTURE_PATH[] = L"Assets/Textures/Barrier/nerea-barrier-field";
 // 정화기 위치는 서버와 같은 값을 쓰도록 Shared(TestMapSettings)에서 가져옴. 충돌·경사로는 TestMapCollision이 직접 씀.
 inline const DirectX::XMFLOAT3 PURIFIER_POSITION_M = {Map::PURIFIER_POSITION_M.x, Map::PURIFIER_POSITION_M.y,
                                                       Map::PURIFIER_POSITION_M.z};

@@ -188,9 +188,9 @@ void PlayerHud::QueueInteractionPrompt(Dx12Renderer& renderer, const PlayerHudSt
     const float screenWidthPx = renderer.GetUiWidthPx();
     const float quickSlotTopPx = renderer.GetUiHeightPx() - SCREEN_MARGIN_PX - QUICK_SLOT_SIZE_PX;
     const float bottomPx = quickSlotTopPx - INTERACTION_PROMPT_GAP_ABOVE_QUICK_SLOT_PX;
-    const float leftPx = (screenWidthPx - INTERACTION_PROMPT_WIDTH_PX) * 0.5F;
+    const float leftPx = (screenWidthPx - state.interactionPromptWidthPx) * 0.5F;
     const DirectX::XMFLOAT4 rectPx = {leftPx, bottomPx - INTERACTION_PROMPT_HEIGHT_PX,
-                                      leftPx + INTERACTION_PROMPT_WIDTH_PX, bottomPx};
+                                      leftPx + state.interactionPromptWidthPx, bottomPx};
 
     renderer.QueueUiFillRect(rectPx, INTERACTION_PROMPT_BACKGROUND_COLOR);
     renderer.QueueUiStrokeRect(rectPx, INTERACTION_PROMPT_BORDER_COLOR, 1.0F);

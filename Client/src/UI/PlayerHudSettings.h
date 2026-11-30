@@ -71,6 +71,7 @@ inline constexpr wchar_t QUICK_SLOT_FRAME_SELECTED_PATH[] = L"Assets/Textures/UI
 // 퀵슬롯 위 상호작용 안내 ("[F] 정화", "[F] 상자 열기")
 // ---------------------------------------------------------------------------
 inline constexpr float INTERACTION_PROMPT_WIDTH_PX = 170.0F;
+inline constexpr float BARRIER_PROMPT_WIDTH_PX = 330.0F;
 inline constexpr float INTERACTION_PROMPT_HEIGHT_PX = 34.0F;
 inline constexpr float INTERACTION_PROMPT_GAP_ABOVE_QUICK_SLOT_PX = 18.0F;
 inline constexpr float INTERACTION_PROMPT_FONT_SIZE_DIP = 16.0F;

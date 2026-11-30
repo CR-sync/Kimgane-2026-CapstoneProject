@@ -105,6 +105,9 @@
     <ClCompile Include="src\Gameplay\LocalPlayer.cpp">
       <Filter>Gameplay</Filter>
     </ClCompile>
+    <ClCompile Include="src\Gameplay\BarrierField.cpp">
+      <Filter>Gameplay</Filter>
+    </ClCompile>
     <ClCompile Include="src\Gameplay\Npc.cpp">
       <Filter>Gameplay</Filter>
     </ClCompile>
@@ -277,6 +280,9 @@
       <Filter>Gameplay</Filter>
     </ClInclude>
     <ClInclude Include="src\Gameplay\LocalPlayer.h">
+      <Filter>Gameplay</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Gameplay\BarrierField.h">
       <Filter>Gameplay</Filter>
     </ClInclude>
     <ClInclude Include="src\Gameplay\Npc.h">
@@ -511,6 +517,15 @@
     </None>
     <None Include="..\Assets\Shaders\Skybox.hlsl">
       <Filter>Shaders</Filter>
+    </None>
+    <None Include="..\Assets\Shaders\BarrierField.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="..\Assets\Models\nerea-barrier-field.obj">
+      <Filter>Assets</Filter>
+    </None>
+    <None Include="..\Assets\Textures\Barrier\nerea-barrier-field.dds">
+      <Filter>Assets</Filter>
     </None>
     <None Include="..\Assets\Textures\Skybox\Trappist-1e-2K\trappist-1e-skybox.dds">
       <Filter>Assets</Filter>
