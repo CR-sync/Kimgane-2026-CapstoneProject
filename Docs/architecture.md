@@ -480,9 +480,20 @@ BeginFrame: allocator/list 초기화, 백버퍼 전환, 화면·깊이 지우기
       → Present(1, 0), 다음 프레임 fence 확인
 ```
 
-Mesh의 정점 형식은 위치·법선·색상이고 선택적 인덱스를 사용합니다. 셰이더는 `Assets/Shaders/LitColor.hlsl`의 VSMain/PSMain을 런타임에 컴파일합니다. 조명은 하나의 방향광, ambient·diffuse·Phong specular·emission 조합입니다.
+Mesh의 정점 형식은 위치·법선·색상·UV이고 선택적 인덱스를 사용합니다. 셰이더는 실행 중에 컴파일합니다(`D3DCompileFromFile`, `#include` 지원).
 
-Material에 metallic·roughness 값이 있지만 현재 셰이더는 roughness를 specular 강도에 사용하며 metallic은 조명식에서 사용하지 않습니다. 현재 렌더 경로에는 텍스처 샘플링·PBR·스키닝 애니메이션이 연결되어 있지 않습니다.
+| 셰이더 | 그리는 것 |
+| --- | --- |
+| `LitColor.hlsl` (VSMain/PSMain) | 플레이어·NPC·정화기·상자·집/돌, 타이틀·설정창 3D 패널, 디버그 선 |
+| `LunarTerrain.hlsl` (PSTerrain, VS는 LitColor) | 지형 |
+| `Skybox.hlsl` | 하늘 (조명·톤매핑 없음) |
+| `Lighting.hlsli` (include 전용) | 위 두 조명 셰이더가 같이 쓰는 SceneConstants, 햇빛·반구 주변광·거리 안개, 최종 출력(`FinishColor`) |
+
+조명은 하나의 방향광 + 반구 주변광(위는 하늘색, 아래는 땅색) + Blinn-Phong 정반사 + emission입니다. 정반사 세기·넓이는 roughness로 정하고, metallic은 조명식에서 사용하지 않습니다. 그림자·PBR·스키닝 애니메이션은 없습니다.
+
+색 공간: 조명은 선형 공간에서 계산합니다. 기본색 텍스처는 sRGB로 읽고(`Texture::Load`의 `isColorTexture`, 지형·LunarKit은 원래 sRGB 포맷), 화면 버퍼가 `B8G8R8A8_UNORM`이라 `FinishColor`에서 노출(`EXPOSURE`) → ACES 톤매핑 → sRGB 감마 순으로 직접 변환합니다. 스카이박스·클리어 색·Direct2D UI는 이 변환을 거치지 않습니다.
+
+지형 색: 원본 지형 텍스처(먼지·자갈·바위)는 밝고 푸른 편이라, 그대로 쓰면 햇빛을 받아 눈밭처럼 보입니다. `LunarTerrain.hlsl`의 `ToLunarAlbedo`가 채도를 빼고(`TERRAIN_DESATURATION`) 반사율을 낮춰(`TERRAIN_ALBEDO_SCALE`) 회색 달 표면으로 맞춥니다. 큰 얼룩·길 색 보정도 회색 계열 상수(`TERRAIN_MACRO_*_TINT`, `TERRAIN_ROAD_TINT`)이고, 주변광은 오브젝트와 같은 반구 주변광을 씁니다.
 
 `TextLabel`은 문자열·폰트·정렬을, `WorldHealthBar`는 HP와 높이 오프셋을, `DamageNumber`는 숫자·경과 시간을 보관합니다. 렌더러는 Scene이 주는 목록(`GetTextLabels`, `CollectWorldHealthBars`, `GetDamageNumbers`)을 받아 그립니다. 체력바·데미지 숫자의 가림 검사는 `Scene::GetCollisionWorld()`의 Shared 충돌 월드에 Raycast를 수행합니다.
 
@@ -543,7 +554,7 @@ Render
 | 집 모델 | `Shared/Geometry/TestHouse.obj` → ObjLoader → ObjModelMesh | 클라이언트 집 표시 |
 | 집 충돌 | `TestHouse_collision.txt` → CollisionBoxLoader → TestMapCollision | 양쪽 이동·서버 사격 장애물 |
 | 지형 | RAW → HeightMapData, 클라에서는 TerrainMeshBuilder 추가 | 양쪽 높이·법선·충돌, 클라 메시 |
-| 셰이더 | `Assets/Shaders/LitColor.hlsl` → ShaderCompiler | 3D 그리기 |
+| 셰이더 | `Assets/Shaders/LitColor.hlsl`·`LunarTerrain.hlsl`·`Skybox.hlsl` (+ 공용 `Lighting.hlsli`) → ShaderCompiler | 3D 그리기 |
 | 폰트 | `Assets/Fonts/Paperlogy-1.001`의 TTF → DirectWrite | UI 텍스트 |
 
 FbxModelMesh는 FBX SDK로 FBX를 직접 읽는 런타임 로더가 아닙니다. 변환된 TXT의 프레임 계층·행렬·정점·법선·UV(`<TextureCoords0>`, 있을 때만)·인덱스를 읽고 하나의 Mesh 데이터로 합칩니다. `Tools/export_model_txt.py`는 Blender에서 모델을 이 형식으로 내보내는 오프라인 도구이며 게임 실행 중에는 호출하지 않습니다.

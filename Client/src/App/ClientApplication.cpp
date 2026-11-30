@@ -140,23 +140,23 @@ void ClientApplication::CreateTestAssets()
 {
     mCubeMesh = Mesh::CreateCube(mRenderer.GetDevice(), TestSceneSettings::CUBE_SIZE_M);
     mPlayerModelMesh = FbxModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::PLAYER_MODEL_PATH);     // 26.07.10 모델 메쉬 로드
-    mPlayerTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::PLAYER_TEXTURE_PATH);
+    mPlayerTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::PLAYER_TEXTURE_PATH, true);
     mPlayerTextureGpuHandle = mRenderer.CreateTextureView(*mPlayerTexture);
     mNpcModelMesh = FbxModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::NPC_MODEL_PATH); // NPC 모델 메쉬 로드
-    mNpcTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::NPC_TEXTURE_PATH);
+    mNpcTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::NPC_TEXTURE_PATH, true);
     mNpcTextureGpuHandle = mRenderer.CreateTextureView(*mNpcTexture);
     mEnvironmentAssets = LunarEnvironmentAssets::Load(mRenderer.GetDevice());
-    mHouseTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::HOUSE_TEXTURE_PATH);
+    mHouseTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::HOUSE_TEXTURE_PATH, true);
     mHouseTextureGpuHandle = mRenderer.CreateTextureView(*mHouseTexture);
     mItemBoxBodyMesh = ObjModelMesh::Load(mRenderer.GetDevice(), Kimgane::Shared::Items::ItemBoxAssetSettings::BODY_MODEL_PATH);
     mItemBoxLidMesh = ObjModelMesh::Load(mRenderer.GetDevice(), Kimgane::Shared::Items::ItemBoxAssetSettings::LID_MODEL_PATH);
-    mItemBoxTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::ITEM_BOX_TEXTURE_PATH);
+    mItemBoxTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::ITEM_BOX_TEXTURE_PATH, true);
     mItemBoxTextureGpuHandle = mRenderer.CreateTextureView(*mItemBoxTexture);
     mMutationPlayerMesh = FbxModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::MUTATION_PLAYER_MODEL_PATH);
-    mMutationPlayerTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::MUTATION_PLAYER_TEXTURE_PATH);
+    mMutationPlayerTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::MUTATION_PLAYER_TEXTURE_PATH, true);
     mMutationPlayerTextureGpuHandle = mRenderer.CreateTextureView(*mMutationPlayerTexture);
     mPurifierMesh = ObjModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::PURIFIER_MODEL_PATH);
-    mPurifierTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::PURIFIER_TEXTURE_PATH);
+    mPurifierTexture = Texture::Load(mRenderer.GetDevice(), mRenderer.GetCommandQueue(), TestSceneSettings::PURIFIER_TEXTURE_PATH, true);
     mPurifierTextureGpuHandle = mRenderer.CreateTextureView(*mPurifierTexture);
 
     mBarrierFieldMesh = ObjModelMesh::Load(mRenderer.GetDevice(), TestSceneSettings::BARRIER_FIELD_MODEL_PATH);

@@ -266,6 +266,7 @@
     <ClInclude Include="src\Pch.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\Assets\Shaders\Lighting.hlsli" />
     <None Include="..\Assets\Shaders\LitColor.hlsl" />
     <None Include="..\Assets\Shaders\LunarTerrain.hlsl" />
     <None Include="..\Assets\Shaders\Skybox.hlsl" />
