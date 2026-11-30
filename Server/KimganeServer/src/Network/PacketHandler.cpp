@@ -46,6 +46,8 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
 
     case C2S_SET_BARRIER_STATE:
         HandleSetBarrierState(server, session, *player, packet);
+        break;
+
     case C2S_SET_CHIP_SLOT:
         HandleSetChipSlot(session, *player, packet);
         break;
@@ -125,6 +127,8 @@ void PacketHandler::HandleSetBarrierState(Server& server, Session* session, Play
         if (recipient && recipient->IsConnected())
             recipient->SendBarrierState(player);
     }
+}
+
 void PacketHandler::HandleSetChipSlot(Session* session, Player& player, unsigned char* packet)
 {
     if (packet[0] != sizeof(C2S_SetChipSlot) || !session->IsConnected())
