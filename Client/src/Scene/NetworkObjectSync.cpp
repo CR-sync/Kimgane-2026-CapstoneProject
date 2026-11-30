@@ -44,8 +44,8 @@ void NetworkObjectSync::ApplyServerTransform(int objectId, const DirectX::XMFLOA
 
     if (const auto remotePlayer = mRemotePlayers.find(objectId); remotePlayer != mRemotePlayers.end())
     {
-        remotePlayer->second->GetTransform().SetPositionM(positionM);
-        remotePlayer->second->SetYawRad(yawRad);
+        remotePlayer->second.object->GetTransform().SetPositionM(positionM);
+        remotePlayer->second.object->SetYawRad(yawRad);
         return;
     }
 
@@ -62,7 +62,7 @@ void NetworkObjectSync::Remove(int objectId)
     }
     else if (const auto remotePlayer = mRemotePlayers.find(objectId); remotePlayer != mRemotePlayers.end())
     {
-        remotePlayer->second->SetActive(false);
+        remotePlayer->second.object->SetActive(false);
         mRemotePlayers.erase(remotePlayer);
     }
     else
@@ -83,6 +83,43 @@ void NetworkObjectSync::Update()
     RefreshHealthBars();
     RefreshRemoteMutationAppearances();
     SyncItemBoxes();
+}
+
+void NetworkObjectSync::UpdateRemoteBarriers(float deltaTimeSec)
+{
+    if (mNetworkManager == nullptr)
+    {
+        return;
+    }
+
+    for (auto& [playerId, player] : mRemotePlayers)
+    {
+        const auto* state = mNetworkManager->FindObject(playerId);
+        const bool active = state != nullptr && state->mIsActive && state->mIsBarrierActive;
+        if (active)
+        {
+            player.barrierYawRad = state->mBarrierYaw;
+        }
+        player.barrier.Update(deltaTimeSec, active);
+    }
+}
+
+void NetworkObjectSync::CollectRemoteBarrierViews(std::vector<BarrierFieldView>& views) const
+{
+    for (const auto& [playerId, player] : mRemotePlayers)
+    {
+        if (!player.object->IsActive())
+        {
+            continue;
+        }
+
+        const auto view = player.barrier.BuildPlayerView(player.object->GetTransform().GetPositionM(),
+                                                         player.barrierYawRad);
+        if (view.mesh != nullptr)
+        {
+            views.push_back(view);
+        }
+    }
 }
 
 bool NetworkObjectSync::IsNpc(int objectId) const noexcept
@@ -108,7 +145,7 @@ const GameObject* NetworkObjectSync::FindDetectionTarget(int objectId) const noe
     if (state->mType == ObjectType::Player)
     {
         const auto player = mRemotePlayers.find(objectId);
-        return player != mRemotePlayers.end() ? player->second : nullptr;
+        return player != mRemotePlayers.end() ? player->second.object : nullptr;
     }
     return nullptr;
 }
@@ -153,7 +190,9 @@ void NetworkObjectSync::CreateNetworkObject(int objectId, const DirectX::XMFLOAT
     Material& material = remotePlayer.GetMaterial();
     material.SetBaseColorLinear(TestSceneSettings::NETWORK_PLAYER_BASE_COLOR_LINEAR);
     material.SetSurface(0.0F, 0.48F);
-    mRemotePlayers[objectId] = &remotePlayer;
+    auto& player = mRemotePlayers[objectId];
+    player.object = &remotePlayer;
+    player.barrier.Reset(mAssets.barrierFieldMesh, mAssets.barrierFieldTexture);
 }
 
 void NetworkObjectSync::CreateItemBox(int itemBoxId, const DirectX::XMFLOAT3& positionM)
@@ -205,16 +244,11 @@ void NetworkObjectSync::RefreshHealthBars()
 
 void NetworkObjectSync::RefreshRemoteMutationAppearances()
 {
-    for (auto& [playerId, remotePlayer] : mRemotePlayers)
+    for (const auto& [playerId, player] : mRemotePlayers)
     {
-        if (remotePlayer == nullptr)
-        {
-            continue;
-        }
-
         if (const auto* objectState = mNetworkManager->FindObject(playerId))
         {
-            remotePlayer->ApplyMutationAppearance(objectState->mMutation);
+            player.object->ApplyMutationAppearance(objectState->mMutation);
         }
     }
 }

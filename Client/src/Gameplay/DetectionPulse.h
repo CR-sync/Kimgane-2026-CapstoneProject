@@ -6,11 +6,6 @@
 #include <span>
 #include <vector>
 
-namespace Kimgane::Shared::Physics
-{
-class CollisionWorld;
-}
-
 namespace Kimgane::Client
 {
 class Camera;
@@ -29,7 +24,6 @@ public:
     void Update(bool disconnected) noexcept;
     void Activate(const DirectX::XMFLOAT3& playerPositionM,
                   const Camera& camera,
-                  const Kimgane::Shared::Physics::CollisionWorld& world,
                   std::span<const Target> candidates);
 
     [[nodiscard]] bool IsCoolingDown() const noexcept;

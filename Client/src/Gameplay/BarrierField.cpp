@@ -4,6 +4,7 @@
 #include "../Core/SharedVec3Conversion.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace Kimgane::Client
@@ -13,6 +14,7 @@ namespace
 using namespace DirectX;
 using Kimgane::Shared::Physics::RaycastQueries::Ray;
 
+constexpr float PLAYER_FORWARD_OFFSET_M = 0.72F;
 constexpr float DEPLOY_SECONDS = 0.22F;
 constexpr float RETRACT_SECONDS = 0.16F;
 constexpr float IMPACT_SECONDS = 0.38F;
@@ -36,13 +38,16 @@ void BarrierField::Update(float deltaTimeSec, bool requested) noexcept
     mImpactRemainingSec = std::max(0.0F, mImpactRemainingSec - deltaTimeSec);
 }
 
-BarrierFieldView BarrierField::BuildView(const XMFLOAT3& centerM, float yawRad) const noexcept
+BarrierFieldView BarrierField::BuildPlayerView(const XMFLOAT3& feetM, float yawRad) const noexcept
 {
     if (!mMesh || mDeployment <= MIN_VISIBLE_DEPLOYMENT)
     {
         return {};
     }
 
+    const XMFLOAT3 centerM{feetM.x + std::sin(yawRad) * PLAYER_FORWARD_OFFSET_M,
+                           feetM.y + PLAYER_CENTER_HEIGHT_M,
+                           feetM.z + std::cos(yawRad) * PLAYER_FORWARD_OFFSET_M};
     const float expansion = mDeployment * mDeployment * (3.0F - 2.0F * mDeployment);
     const XMMATRIX world = XMMatrixScaling(expansion, expansion, 1.0F) * XMMatrixRotationY(yawRad) *
                            XMMatrixTranslation(centerM.x, centerM.y, centerM.z);

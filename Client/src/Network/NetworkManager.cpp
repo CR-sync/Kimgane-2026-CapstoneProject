@@ -329,17 +329,25 @@ namespace Kimgane::Client
         return true;
     }
 
-    void NetworkManager::SendSetBarrierState(bool isActive, float yaw)
+    bool NetworkManager::SendSetBarrierState(bool isActive, float yaw)
     {
         if (!IsConnected() || !std::isfinite(yaw))
-            return;
+            return false;
 
         C2S_SetBarrierState packet{};
         packet.size = sizeof(packet);
         packet.type = C2S_SET_BARRIER_STATE;
         packet.isActive = isActive;
         packet.yaw = yaw;
-        send(mSocket, reinterpret_cast<char*>(&packet), sizeof(packet), 0);
+        const int sentBytes = send(mSocket, reinterpret_cast<const char*>(&packet), packet.size, 0);
+        if (sentBytes == packet.size)
+            return true;
+        if (sentBytes == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK)
+            return false;
+
+        // 일부만 쓰인 패킷 뒤에 다른 패킷을 이어 보내면 스트림 경계가 깨집니다.
+        Shutdown();
+        return false;
     }
 
     void NetworkManager::SendStartPurification()

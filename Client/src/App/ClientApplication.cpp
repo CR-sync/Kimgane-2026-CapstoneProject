@@ -395,7 +395,9 @@ void ClientApplication::UpdateAndRender()
     UpdateCamera(deltaTimeSec);
     if (mActiveSceneType != ActiveSceneType::Title && mActiveGameScene != nullptr)
     {
-        mActiveGameScene->UpdateDetectionPulse(!mSettingsOverlayVisible);
+        const bool canActivateChips = !mSettingsOverlayVisible;
+        mActiveGameScene->UpdateDetectionPulse(canActivateChips);
+        mActiveGameScene->UpdateNetworkBarriers(deltaTimeSec, canActivateChips);
     }
     Render();
     UpdateWindowTitle(deltaTimeSec);
@@ -567,7 +569,12 @@ void ClientApplication::Render()
     {
         if (const GameScene* gameScene = GetActiveGameScene())
         {
-            mRenderer.RenderBarrierField(gameScene->GetBarrierFieldView());
+            std::vector<BarrierFieldView> barrierViews;
+            gameScene->CollectBarrierFieldViews(barrierViews);
+            for (const auto& view : barrierViews)
+            {
+                mRenderer.RenderBarrierField(view);
+            }
         }
     }
 

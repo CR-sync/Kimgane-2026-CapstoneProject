@@ -35,8 +35,8 @@ constexpr int PLAYER_TEST_DAMAGE = 20;
 constexpr int LOCAL_PULSE_TARGET_ID = -2;
 constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
 
-constexpr float BARRIER_HEIGHT_M = 1.12F;
-constexpr float BARRIER_FORWARD_OFFSET_M = 0.72F;
+constexpr float BARRIER_DIRECTION_SEND_INTERVAL_SEC = 0.05F;
+constexpr float BARRIER_DIRECTION_SEND_THRESHOLD_RAD = CameraSettings::DegreesToRadians(1.0F);
 // 정면의 스캔 시험 벽은 3m에 둡니다. 방벽 시험탄은 그 벽 앞에서 시작합니다.
 constexpr float TEST_SHOT_RANGE_M = 2.4F;
 constexpr float TEST_SHOT_RESULT_SECONDS = 1.4F;
@@ -92,6 +92,8 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     // NPC 모델이 없으면 플레이어 메쉬로 대체
     networkObjectAssets.npcMesh = npcModelMesh != nullptr ? std::move(npcModelMesh) : playerAppearance.normalMesh;
     networkObjectAssets.npcTextureGpuHandle = npcTextureGpuHandle;
+    networkObjectAssets.barrierFieldMesh = barrierFieldMesh;
+    networkObjectAssets.barrierFieldTexture = barrierFieldTexture;
     networkObjectAssets.itemBoxBodyMesh = std::move(itemBoxBodyMesh);
     networkObjectAssets.itemBoxLidMesh = std::move(itemBoxLidMesh);
     networkObjectAssets.itemBoxTextureGpuHandle = itemBoxTextureGpuHandle;
@@ -104,6 +106,9 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     mNetworkObjects.Reset(*this, networkManager, mMapCollision.GetWorld(), std::move(networkObjectAssets));
     mInteraction.Reset(inputManager, networkManager, mMapCollision, mNetworkObjects);
     mBarrierField.Reset(std::move(barrierFieldMesh), barrierFieldTexture);
+    mLastSentBarrierActive = false;
+    mLastSentBarrierYawRad = 0.0F;
+    mBarrierDirectionSendCooldownSec = 0.0F;
     mBarrierTestResult = nullptr;
     mBarrierTestResultRemainingSec = 0.0F;
     mLocalChips.fill(ItemId::None);
@@ -216,7 +221,7 @@ void GameScene::UpdateDetectionPulse(bool canActivate)
         candidates.push_back({LOCAL_PULSE_TARGET_ID, mDetectionTestTarget});
     }
 
-    mDetectionPulse.Activate(GetLocalPlayerPositionM(), *mGameplayCamera, mMapCollision.GetWorld(), candidates);
+    mDetectionPulse.Activate(GetLocalPlayerPositionM(), *mGameplayCamera, candidates);
 }
 
 float GameScene::GetDetectionPulseOpacity() const noexcept
@@ -260,9 +265,7 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
 
     const bool barrierEquipped = IsChipEquipped(ItemId::Chip);
     const InputState input = mInputManager != nullptr ? mInputManager->GetState() : InputState{};
-    const bool barrierRequested = barrierEquipped && mInputManager != nullptr &&
-                                  mInputManager->IsKeyDown(InputKey::UseBarrierChip) && mLocalPlayer != nullptr &&
-                                  mLocalPlayer->IsActive();
+    const bool barrierRequested = IsBarrierRequested(barrierEquipped);
 
     // 컨트롤러가 이번 프레임 이동 입력을 만들기 전에 서버 변이 속도 배율을 반영함.
     SyncLocalPlayerMoveSpeed();
@@ -428,11 +431,77 @@ void GameScene::ApplyLocalChipEquip(const InventoryEquipRequest& request) noexce
     }
 }
 
+bool GameScene::IsBarrierRequested(bool equipped) const noexcept
+{
+    return equipped && mInputManager != nullptr && mLocalPlayer != nullptr && mLocalPlayer->IsActive() &&
+           mGameplayCamera != nullptr && mInputManager->IsKeyDown(InputKey::UseBarrierChip);
+}
+
 DirectX::XMFLOAT3 GameScene::GetBarrierForward() const noexcept
 {
     const auto& cameraForward = mGameplayCamera->GetForward();
     return VectorMath::NormalizeOrFallback({cameraForward.x, 0.0F, cameraForward.z},
                                            {std::sin(GetLocalPlayerYaw()), 0.0F, std::cos(GetLocalPlayerYaw())});
+}
+
+float GameScene::GetBarrierYawRad() const noexcept
+{
+    const auto forward = GetBarrierForward();
+    return std::atan2(forward.x, forward.z);
+}
+
+void GameScene::UpdateNetworkBarriers(float deltaTimeSec, bool canActivate)
+{
+    if (!UsesNetworkInput() || mNetworkManager == nullptr || !mNetworkManager->IsConnected())
+    {
+        mLastSentBarrierActive = false;
+        mBarrierDirectionSendCooldownSec = 0.0F;
+        return;
+    }
+
+    mNetworkObjects.UpdateRemoteBarriers(deltaTimeSec);
+    const bool active = canActivate && IsBarrierRequested(IsChipEquipped(ItemId::Chip));
+    const float yawRad = active ? GetBarrierYawRad() : mLastSentBarrierYawRad;
+    mBarrierDirectionSendCooldownSec = std::max(0.0F, mBarrierDirectionSendCooldownSec - deltaTimeSec);
+    const float yawDeltaRad = std::remainder(yawRad - mLastSentBarrierYawRad, 2.0F * CameraSettings::PI);
+    const bool directionChanged = active && mBarrierDirectionSendCooldownSec <= 0.0F &&
+                                  std::abs(yawDeltaRad) >= BARRIER_DIRECTION_SEND_THRESHOLD_RAD;
+
+    // 전개와 해제는 즉시 보내고, 전개 중 회전만 간격을 두고 보냅니다.
+    if ((active != mLastSentBarrierActive || directionChanged) && mNetworkManager->SendSetBarrierState(active, yawRad))
+    {
+        mLastSentBarrierActive = active;
+        mLastSentBarrierYawRad = yawRad;
+        mBarrierDirectionSendCooldownSec = BARRIER_DIRECTION_SEND_INTERVAL_SEC;
+    }
+}
+
+void GameScene::CollectBarrierFieldViews(std::vector<BarrierFieldView>& views) const
+{
+    const auto localView = GetBarrierFieldView();
+    if (localView.mesh != nullptr)
+    {
+        views.push_back(localView);
+    }
+    if (UsesNetworkInput() && mNetworkManager != nullptr && mNetworkManager->IsConnected())
+    {
+        mNetworkObjects.CollectRemoteBarrierViews(views);
+    }
+
+    if (mGameplayCamera != nullptr && views.size() > 1)
+    {
+        const auto& eyeM = mGameplayCamera->GetEyeM();
+        const auto distanceSquared = [&eyeM](const BarrierFieldView& view)
+        {
+            const auto offset = VectorMath::Subtract({view.world._41, view.world._42, view.world._43}, eyeM);
+            return VectorMath::Dot(offset, offset);
+        };
+        // 반투명 방벽이 겹칠 때 먼 방벽부터 합성합니다.
+        std::sort(views.begin(), views.end(), [&](const auto& a, const auto& b)
+        {
+            return distanceSquared(a) > distanceSquared(b);
+        });
+    }
 }
 
 BarrierFieldView GameScene::GetBarrierFieldView() const noexcept
@@ -443,18 +512,14 @@ BarrierFieldView GameScene::GetBarrierFieldView() const noexcept
         return {};
     }
 
-    const auto forward = GetBarrierForward();
-    auto centerM = VectorMath::Add(GetLocalPlayerRenderPositionM(),
-                                   VectorMath::Scale(forward, BARRIER_FORWARD_OFFSET_M));
-    centerM.y += BARRIER_HEIGHT_M;
-    return mBarrierField.BuildView(centerM, std::atan2(forward.x, forward.z));
+    return mBarrierField.BuildPlayerView(GetLocalPlayerRenderPositionM(), GetBarrierYawRad());
 }
 
 void GameScene::FireLocalBarrierTestShot()
 {
     const auto forward = GetBarrierForward();
     auto targetM = GetLocalPlayerRenderPositionM();
-    targetM.y += BARRIER_HEIGHT_M;
+    targetM.y += BarrierField::PLAYER_CENTER_HEIGHT_M;
     Raycast::Ray ray{ToSharedVec3(VectorMath::Add(targetM, VectorMath::Scale(forward, TEST_SHOT_RANGE_M))),
                      ToSharedVec3(VectorMath::Scale(forward, -1.0F)), TEST_SHOT_RANGE_M};
 

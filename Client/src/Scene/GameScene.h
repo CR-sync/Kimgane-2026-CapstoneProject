@@ -71,7 +71,8 @@ public:
     [[nodiscard]] float GetLocalPlayerYaw() const noexcept;
     // 로컬 피격 처리. 이후 서버가 보낸 피격 이벤트도 이 함수로 연결합니다.
     void ApplyLocalPlayerDamage(int damage) noexcept;
-    [[nodiscard]] BarrierFieldView GetBarrierFieldView() const noexcept;
+    void UpdateNetworkBarriers(float deltaTimeSec, bool canActivate);
+    void CollectBarrierFieldViews(std::vector<BarrierFieldView>& views) const;
     void UpdateDetectionPulse(bool canActivate);
     [[nodiscard]] float GetDetectionPulseOpacity() const noexcept;
     void CollectDetectionPulseTargets(std::vector<const GameObject*>& targets) const;
@@ -97,7 +98,10 @@ private:
     [[nodiscard]] bool IsChipEquipped(Kimgane::Shared::Items::ItemId itemId) const noexcept;
     void BuildDetectionPulseTest(const std::shared_ptr<Mesh>& cubeMesh, const NetworkObjectAssets& assets);
     [[nodiscard]] const GameObject* FindDetectionTarget(int objectId) const noexcept;
+    [[nodiscard]] bool IsBarrierRequested(bool equipped) const noexcept;
     [[nodiscard]] DirectX::XMFLOAT3 GetBarrierForward() const noexcept;
+    [[nodiscard]] float GetBarrierYawRad() const noexcept;
+    [[nodiscard]] BarrierFieldView GetBarrierFieldView() const noexcept;
     void FireLocalBarrierTestShot();
     // 정화기 모델 배치. 충돌은 mMapCollision.Load()가 Shared 값으로 등록함.
     void CreatePurifier(std::shared_ptr<Mesh> mesh, D3D12_GPU_DESCRIPTOR_HANDLE textureGpuHandle);
@@ -116,6 +120,9 @@ private:
     PlayerInteraction mInteraction;
     Chip::Slots mLocalChips = {};
     BarrierField mBarrierField;
+    bool mLastSentBarrierActive = false;
+    float mLastSentBarrierYawRad = 0.0F;
+    float mBarrierDirectionSendCooldownSec = 0.0F;
     const wchar_t* mBarrierTestResult = nullptr;
     float mBarrierTestResultRemainingSec = 0.0F;
     DetectionPulse mDetectionPulse;
