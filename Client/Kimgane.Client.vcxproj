@@ -266,6 +266,7 @@
     <None Include="..\Assets\Shaders\LunarTerrain.hlsl" />
     <None Include="..\Assets\Shaders\Skybox.hlsl" />
     <None Include="..\Assets\Shaders\BarrierField.hlsl" />
+    <None Include="..\Assets\Shaders\DetectionPulse.hlsl" />
     <None Include="..\Assets\Models\nerea-barrier-field.obj" />
     <None Include="..\Assets\Textures\Barrier\nerea-barrier-field.dds" />
     <None Include="..\Assets\Textures\Skybox\Trappist-1e-2K\trappist-1e-skybox.dds" />

@@ -33,7 +33,7 @@ public:
     // 이동 입력보다 먼저 호출: 숫자키로 퀵슬롯 칸을 고름.
     void UpdateQuickSlotSelection() noexcept;
     // 이동·물리 계산 뒤 호출: 사격 → F 상호작용 → 상자 열기 결과 로그.
-    void HandleActions(const LocalPlayer* localPlayer, const Camera* camera);
+    void HandleActions(const LocalPlayer* localPlayer, const Camera* camera, bool canShoot);
 
     [[nodiscard]] int GetSelectedQuickSlotIndex() const noexcept;
     [[nodiscard]] Kimgane::Shared::Items::ItemId GetSelectedItemId() const noexcept;

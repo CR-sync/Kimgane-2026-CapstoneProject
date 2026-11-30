@@ -38,7 +38,9 @@ const char* ToItemName(ItemId itemId) noexcept
     case ItemId::HpPotion:
         return "체력 포션";
     case ItemId::Chip:
-        return "칩";
+        return "방벽 칩";
+    case ItemId::DetectionChip:
+        return "스캔 칩";
     case ItemId::Armor:
         return "방어구";
     default:
@@ -107,11 +109,14 @@ void PlayerInteraction::UpdateQuickSlotSelection() noexcept
     }
 }
 
-void PlayerInteraction::HandleActions(const LocalPlayer* localPlayer, const Camera* camera)
+void PlayerInteraction::HandleActions(const LocalPlayer* localPlayer, const Camera* camera, bool canShoot)
 {
     if (localPlayer != nullptr)
     {
-        TryHandleShoot(*localPlayer, camera);
+        if (canShoot)
+        {
+            TryHandleShoot(*localPlayer, camera);
+        }
         HandleInteractInput(*localPlayer);
     }
     HandleOpenItemBoxResults();

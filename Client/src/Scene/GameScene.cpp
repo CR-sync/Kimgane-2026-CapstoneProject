@@ -14,9 +14,11 @@
 #include "../../Shared/Geometry/CollisionBoxLoader.h"
 #include "../../Shared/Items/ItemBoxSettings.h"
 #include "../../Shared/Physics/CharacterMovementWorld.h"
+#include "../../Shared/Physics/RaycastQueries.h"
 
 #include <DirectXMath.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -28,14 +30,57 @@ namespace
 {
 namespace SharedPhysics = Kimgane::Shared::Physics;
 namespace MapSettings = Kimgane::Shared::World::TestMapSettings;
+namespace Pulse
+{
+constexpr float MAX_RANGE_M = 12.0F;
+constexpr float TARGET_HEIGHT_M = 1.15F;
+constexpr float OCCLUSION_MARGIN_M = 0.05F;
+constexpr std::size_t MAX_TARGETS = 24;
+constexpr auto VISIBLE_DURATION = std::chrono::milliseconds(1500);
+constexpr auto COOLDOWN = std::chrono::seconds(15);
+} // namespace Pulse
 namespace Raycast = SharedPhysics::RaycastQueries;
 using Kimgane::Shared::Items::ItemId;
+using PulseClock = std::chrono::steady_clock;
+constexpr float PULSE_FADE_SECONDS = .35F;
+constexpr int LOCAL_PULSE_TARGET_ID = -2;
+constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
 
-constexpr int LOCAL_BARRIER_SLOT = 0;
+constexpr std::array LOCAL_CHIPS{ItemId::Chip, ItemId::DetectionChip};
 constexpr float BARRIER_HEIGHT_M = 1.12F;
 constexpr float BARRIER_FORWARD_OFFSET_M = 0.72F;
-constexpr float TEST_SHOT_RANGE_M = 6.0F;
+// 정면의 스캔 시험 벽은 3m에 둡니다. 방벽 시험탄은 그 벽 앞에서 시작합니다.
+constexpr float TEST_SHOT_RANGE_M = 2.4F;
 constexpr float TEST_SHOT_RESULT_SECONDS = 1.4F;
+
+bool IsInsideScreen(const DirectX::XMMATRIX& viewProjection, const DirectX::XMFLOAT3& positionM) noexcept
+{
+    DirectX::XMFLOAT4 clip;
+    DirectX::XMStoreFloat4(&clip, DirectX::XMVector3Transform(DirectX::XMLoadFloat3(&positionM), viewProjection));
+    return clip.w > 0.0F && std::abs(clip.x) <= clip.w && std::abs(clip.y) <= clip.w &&
+           clip.z >= 0.0F && clip.z <= clip.w;
+}
+
+bool IsBlockedForPulse(const SharedPhysics::CollisionWorld& world, const SharedPhysics::Vec3& eye,
+                       const SharedPhysics::Vec3& target)
+{
+    const auto delta = SharedPhysics::Subtract(target, eye);
+    const float distanceM = std::sqrt(SharedPhysics::Dot(delta, delta));
+    if (!(distanceM > Pulse::OCCLUSION_MARGIN_M))
+        return false;
+
+    const Raycast::Ray ray{eye, SharedPhysics::Scale(delta, 1.0F / distanceM),
+                          distanceM - Pulse::OCCLUSION_MARGIN_M};
+    constexpr auto OCCLUDER_LAYERS = SharedPhysics::CollisionLayer::STATIC_WORLD |
+                                     SharedPhysics::CollisionLayer::TERRAIN;
+    for (const auto& body : world.GetBodies())
+    {
+        Raycast::RaycastHit hit{};
+        if (!body.isTrigger && (body.layerMask & OCCLUDER_LAYERS) != 0 && Raycast::RaycastCollisionBody(ray, body, hit))
+            return true;
+    }
+    return false;
+}
 } // namespace
 
 void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
@@ -65,6 +110,10 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     {
         throw std::invalid_argument("GameScene에 지형 높이 데이터가 없습니다.");
     }
+    mDetectionTargets.clear();
+    mDetectionTestTarget = nullptr;
+    mDetectionVisibleUntil = {};
+    mDetectionNextUse = {};
     Clear();
     mColliderDebugDraw.Initialize(device, terrainHeightMap, ToXMFloat3(MapSettings::TERRAIN_POSITION_M));
     mNetworkManager = &networkManager;
@@ -91,6 +140,10 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     networkObjectAssets.itemBoxTextureGpuHandle = itemBoxTextureGpuHandle;
     networkObjectAssets.itemBoxCollisionBoxes =
         Kimgane::Shared::Geometry::CollisionBoxLoader::Load(Kimgane::Shared::Items::ItemBoxAssetSettings::COLLISION_PATH);
+    if (!UsesNetworkInput())
+    {
+        BuildDetectionPulseTest(cubeMesh, networkObjectAssets);
+    }
     mNetworkObjects.Reset(*this, networkManager, mMapCollision.GetWorld(), std::move(networkObjectAssets));
     mInteraction.Reset(inputManager, networkManager, mMapCollision, mNetworkObjects);
     mBarrierField.Reset(std::move(barrierFieldMesh), barrierFieldTexture);
@@ -135,6 +188,121 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     mPhysicsClock.Reset();
 }
 
+void GameScene::BuildDetectionPulseTest(const std::shared_ptr<Mesh>& cubeMesh, const NetworkObjectAssets& assets)
+{
+    // 로컬 테스트 시작 지점에서 정면(+Z)에 벽과 NPC가 각각 3m, 6m 앞에 놓인다.
+    constexpr SharedPhysics::Vec3 WALL_SIZE_M{3.0F, 2.6F, .35F};
+    constexpr float WALL_OFFSET_M = 3.0F;
+    constexpr float NPC_OFFSET_M = 6.0F;
+    const auto floorAt = [this](float offsetM)
+    {
+        auto point = MapSettings::PLAYER_SPAWN_POSITION_M;
+        point.z += offsetM;
+        SharedPhysics::TerrainSample sample{};
+        if (mMapCollision.GetTerrainSampler().SampleHeightAtWorld(point, sample))
+            point.y = sample.heightM;
+        return point;
+    };
+
+    auto wallCenter = floorAt(WALL_OFFSET_M);
+    wallCenter.y += WALL_SIZE_M.y * .5F - .1F;
+    auto& wall = CreateObject("Detection Pulse Test Wall");
+    wall.SetMesh(cubeMesh);
+    wall.GetTransform().SetPositionM(ToXMFloat3(wallCenter));
+    wall.GetTransform().SetScale(ToXMFloat3(SharedPhysics::Scale(WALL_SIZE_M, 1.0F / TestSceneSettings::CUBE_SIZE_M)));
+    wall.GetMaterial().SetBaseColorLinear({.32F, .37F, .43F, 1.0F});
+    const SharedPhysics::Box collisionBox{wallCenter, SharedPhysics::Scale(WALL_SIZE_M, .5F)};
+    mMapCollision.GetWorld().AddOrUpdateBody({LOCAL_PULSE_WALL_ID, collisionBox,
+        SharedPhysics::CollisionLayer::STATIC_WORLD, SharedPhysics::CollisionLayer::ALL, false});
+
+    auto& npc = CreateObject<Npc>("Detection Pulse Test NPC", ToXMFloat3(floorAt(NPC_OFFSET_M)), 0.0F);
+    npc.SetMesh(assets.npcMesh);
+    npc.GetMaterial().SetTextureGpuHandle(assets.npcTextureGpuHandle);
+    npc.GetMaterial().SetBaseColorLinear(TestSceneSettings::NPC_MODEL_BASE_COLOR_LINEAR);
+    mDetectionTestTarget = &npc;
+}
+
+const GameObject* GameScene::FindDetectionTarget(int objectId) const noexcept
+{
+    return objectId == LOCAL_PULSE_TARGET_ID ? mDetectionTestTarget : mNetworkObjects.FindDetectionTarget(objectId);
+}
+
+void GameScene::ScanDetectionPulse()
+{
+    mDetectionTargets.clear();
+    const auto playerPositionM = ToSharedVec3(GetLocalPlayerPositionM());
+    const auto eyeM = ToSharedVec3(mGameplayCamera->GetEyeM());
+    const auto viewProjection = mGameplayCamera->GetViewProjectionMatrix();
+    const auto consider = [&](int id)
+    {
+        const GameObject* object = FindDetectionTarget(id);
+        if (object == nullptr || !object->IsActive())
+            return;
+        auto targetM = ToSharedVec3(object->GetTransform().GetPositionM());
+        const auto delta = SharedPhysics::Subtract(targetM, playerPositionM);
+        const float distanceSquared = SharedPhysics::Dot(delta, delta);
+        if (!(distanceSquared <= Pulse::MAX_RANGE_M * Pulse::MAX_RANGE_M))
+            return;
+        targetM.y += Pulse::TARGET_HEIGHT_M;
+        if (IsInsideScreen(viewProjection, ToXMFloat3(targetM)) && IsBlockedForPulse(mMapCollision.GetWorld(), eyeM, targetM))
+            mDetectionTargets.push_back({id, object, distanceSquared});
+    };
+
+    if (UsesNetworkInput())
+    {
+        for (const auto& entry : mNetworkManager->GetObjects())
+            consider(entry.first);
+    }
+    else
+    {
+        consider(LOCAL_PULSE_TARGET_ID);
+    }
+
+    std::sort(mDetectionTargets.begin(), mDetectionTargets.end(), [](const auto& a, const auto& b) {
+        if (a.distanceSquared == b.distanceSquared)
+            return a.objectId < b.objectId;
+        return a.distanceSquared < b.distanceSquared;
+    });
+    if (mDetectionTargets.size() > Pulse::MAX_TARGETS)
+        mDetectionTargets.resize(Pulse::MAX_TARGETS);
+}
+
+void GameScene::UpdateDetectionPulse(bool canActivate)
+{
+    const bool requested = mInputManager != nullptr && GetSelectedChip() == ItemId::DetectionChip &&
+                           mInputManager->WasKeyPressed(InputKey::UseChip);
+    const auto now = PulseClock::now();
+    const bool disconnected = UsesNetworkInput() && (mNetworkManager == nullptr || !mNetworkManager->IsConnected());
+    if (disconnected)
+        mDetectionVisibleUntil = {};
+    if (now >= mDetectionVisibleUntil)
+        mDetectionTargets.clear();
+
+    if (disconnected || !canActivate || !requested || now < mDetectionNextUse ||
+        mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive())
+        return;
+
+    // 기존에 동기화된 오브젝트만 대상으로 하는 클라이언트 발동 테스트.
+    ScanDetectionPulse();
+    mDetectionNextUse = now + Pulse::COOLDOWN;
+    mDetectionVisibleUntil = now + Pulse::VISIBLE_DURATION;
+}
+
+float GameScene::GetDetectionPulseOpacity() const noexcept
+{
+    const float remaining = std::chrono::duration<float>(mDetectionVisibleUntil - PulseClock::now()).count();
+    return std::clamp(remaining / PULSE_FADE_SECONDS, 0.0F, 1.0F);
+}
+
+void GameScene::CollectDetectionPulseTargets(std::vector<const GameObject*>& targets) const
+{
+    for (const auto& target : mDetectionTargets)
+    {
+        if (FindDetectionTarget(target.objectId) == target.object && target.object->IsActive())
+            targets.push_back(target.object);
+    }
+}
+
 void GameScene::Update(float deltaTimeSec)
 {
     Update(deltaTimeSec, static_cast<double>(deltaTimeSec));
@@ -152,16 +320,17 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
     }
     mInteraction.UpdateQuickSlotSelection();
 
-    const bool barrierSelected = IsBarrierSelected();
+    const bool barrierSelected = GetSelectedChip() == ItemId::Chip;
     const InputState input = mInputManager != nullptr ? mInputManager->GetState() : InputState{};
-    const bool barrierRequested = barrierSelected && input.mAimDown && mLocalPlayer != nullptr &&
+    const bool barrierRequested = barrierSelected && mInputManager != nullptr &&
+                                  mInputManager->IsKeyDown(InputKey::UseChip) && mLocalPlayer != nullptr &&
                                   mLocalPlayer->IsActive();
 
     // 컨트롤러가 이번 프레임 이동 입력을 만들기 전에 서버 변이 속도 배율을 반영함.
     SyncLocalPlayerMoveSpeed();
     // 입력/카메라는 렌더 프레임마다 갱신하고 캐릭터 물리는 누적 시간에 따라 60Hz로 처리.
     Scene::Update(deltaTimeSec);
-    UpdateGameplayCamera(deltaTimeSec, barrierRequested);
+    UpdateGameplayCamera(deltaTimeSec);
     for (DamageNumber& damageNumber : mDamageNumbers)
     {
         damageNumber.Update(deltaTimeSec);
@@ -182,13 +351,13 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
 
     mBarrierField.Update(deltaTimeSec, barrierRequested);
     mBarrierTestResultRemainingSec = std::max(0.0F, mBarrierTestResultRemainingSec - deltaTimeSec);
-    if (!UsesNetworkInput() && barrierSelected && input.mShootPressed && mLocalPlayer != nullptr &&
-        mLocalPlayer->IsActive())
+    const bool canFireTestShot = !UsesNetworkInput() && barrierSelected && (!input.mAimDown || barrierRequested);
+    if (canFireTestShot && input.mShootPressed && mLocalPlayer != nullptr && mLocalPlayer->IsActive())
     {
         FireLocalBarrierTestShot();
     }
 
-    mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera());
+    mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera(), !barrierRequested && !canFireTestShot);
     RefreshLocalPlayerMutationAppearance();
     mNetworkObjects.Update();
     if (const auto* camera = GetGameplayCamera()) mEnvironment.UpdateLod(camera->GetEyeM());
@@ -215,7 +384,7 @@ std::span<const DamageNumber> GameScene::GetDamageNumbers() const noexcept
     return mDamageNumbers;
 }
 
-void GameScene::UpdateGameplayCamera(float deltaTimeSec, bool barrierRequested) noexcept
+void GameScene::UpdateGameplayCamera(float deltaTimeSec) noexcept
 {
     if (mInputManager == nullptr || mGameplayCamera == nullptr || mLocalPlayer == nullptr || !mLocalPlayer->IsActive())
     {
@@ -226,7 +395,7 @@ void GameScene::UpdateGameplayCamera(float deltaTimeSec, bool barrierRequested) 
     const InputState inputState = mInputManager->GetState();
     mGameplayCamera->RotateYawRad(-inputState.mMouseDeltaPx.x * CameraSettings::MOUSE_ORBIT_SENSITIVITY_RAD_PER_PX);
     mGameplayCamera->RotatePitchRad(-inputState.mMouseDeltaPx.y * CameraSettings::MOUSE_ORBIT_SENSITIVITY_RAD_PER_PX);
-    mGameplayCamera->SetAiming(inputState.mAimDown && !barrierRequested);
+    mGameplayCamera->SetAiming(inputState.mAimDown);
     mGameplayCamera->Update(deltaTimeSec);
     mGameplayCamera->UpdateEye(
         VectorMath::Add(mLocalPlayer->GetTransform().GetPositionM(), TestSceneSettings::PLAYER_CAMERA_TARGET_OFFSET_M));
@@ -297,14 +466,20 @@ float GameScene::GetLocalPlayerYaw() const noexcept
     return mLocalPlayer->GetYawRad();
 }
 
-bool GameScene::IsBarrierSelected() const noexcept
+ItemId GameScene::GetSelectedChip() const noexcept
 {
     if (!UsesNetworkInput())
     {
-        return mInteraction.GetSelectedQuickSlotIndex() == LOCAL_BARRIER_SLOT;
+        const int slot = mInteraction.GetSelectedQuickSlotIndex();
+        return slot >= 0 && static_cast<std::size_t>(slot) < LOCAL_CHIPS.size()
+            ? LOCAL_CHIPS[static_cast<std::size_t>(slot)] : ItemId::None;
     }
-    return mNetworkManager != nullptr && mNetworkManager->IsConnected() &&
-           mInteraction.GetSelectedItemId() == ItemId::Chip;
+    if (mNetworkManager == nullptr || !mNetworkManager->IsConnected())
+    {
+        return ItemId::None;
+    }
+    const auto selected = mInteraction.GetSelectedItemId();
+    return selected == ItemId::Chip || selected == ItemId::DetectionChip ? selected : ItemId::None;
 }
 
 DirectX::XMFLOAT3 GameScene::GetBarrierForward() const noexcept
@@ -393,17 +568,26 @@ PlayerHudState GameScene::BuildPlayerHudState() const
         state.moveSpeedMps = mLocalPlayer->GetMoveSpeedMps();
     }
 
-    if (IsBarrierSelected() && state.interactionPrompt == nullptr)
+    const auto selectedChip = GetSelectedChip();
+    if (state.interactionPrompt == nullptr && selectedChip == ItemId::DetectionChip)
+    {
+        state.interactionPrompt = PulseClock::now() < mDetectionNextUse ? L"스캔 재충전 중" : L"[E] 스캔";
+    }
+    else if (state.interactionPrompt == nullptr && selectedChip == ItemId::Chip)
     {
         state.interactionPromptWidthPx = PlayerHudSettings::BARRIER_PROMPT_WIDTH_PX;
-        state.interactionPrompt = UsesNetworkInput() ? L"[우클릭 유지] 방벽 전개" :
-            (mBarrierTestResultRemainingSec > 0.0F ? mBarrierTestResult : L"[우클릭] 방벽   [좌클릭] 시험탄");
+        state.interactionPrompt = UsesNetworkInput() ? L"[E 유지] 방벽 전개" :
+            (mBarrierTestResultRemainingSec > 0.0F ? mBarrierTestResult : L"[E 유지] 방벽   [좌클릭] 시험탄");
     }
 
-    // 로컬 모드는 방벽을 즉시 시험할 수 있게 첫 칸에 칩을 제공합니다.
+    // 로컬 모드의 두 칩은 HUD와 인벤토리에 함께 표시합니다.
     if (!UsesNetworkInput())
     {
-        state.quickSlots[LOCAL_BARRIER_SLOT] = {ItemId::Chip, PlayerHudSettings::GetItemIconPath(ItemId::Chip), 1};
+        for (std::size_t slot = 0; slot < LOCAL_CHIPS.size(); ++slot)
+        {
+            const auto itemId = LOCAL_CHIPS[slot];
+            state.quickSlots[slot] = {itemId, PlayerHudSettings::GetItemIconPath(itemId), 1};
+        }
     }
     // 온라인 퀵슬롯은 서버 인벤토리 획득 순서를 유지합니다.
     else if (mNetworkManager != nullptr)
@@ -430,6 +614,14 @@ PlayerHudState GameScene::BuildPlayerHudState() const
 InventoryUiState GameScene::BuildInventoryUiState() const
 {
     InventoryUiState state;
+    if (!UsesNetworkInput())
+    {
+        for (const auto itemId : LOCAL_CHIPS)
+        {
+            state.items.push_back({itemId, PlayerHudSettings::GetItemIconPath(itemId), 1});
+        }
+        return state;
+    }
     if (mNetworkManager == nullptr)
     {
         return state;

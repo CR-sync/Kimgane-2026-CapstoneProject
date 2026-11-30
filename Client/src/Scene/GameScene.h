@@ -15,6 +15,7 @@
 #include "../../Shared/Physics/FixedStepClock.h"
 #include "../../Shared/World/TestMapCollision.h"
 
+#include <chrono>
 #include <memory>
 #include <span>
 #include <vector>
@@ -67,6 +68,9 @@ public:
     [[nodiscard]] DirectX::XMFLOAT3 GetLocalPlayerPositionM() const noexcept;
     [[nodiscard]] float GetLocalPlayerYaw() const noexcept;
     [[nodiscard]] BarrierFieldView GetBarrierFieldView() const noexcept;
+    void UpdateDetectionPulse(bool canActivate);
+    [[nodiscard]] float GetDetectionPulseOpacity() const noexcept;
+    void CollectDetectionPulseTargets(std::vector<const GameObject*>& targets) const;
     // 하단 HUD에 표시할 체력·이동속도·퀵슬롯 수량을 모음
     [[nodiscard]] PlayerHudState BuildPlayerHudState() const;
     // I키 인벤토리 창에 표시할 보유 아이템(획득 순서)을 모음
@@ -83,8 +87,11 @@ protected:
 
 private:
     // 마우스 입력으로 3인칭 카메라를 회전시키고 로컬 플레이어를 따라가게 함. 오브젝트 갱신 직후 호출.
-    void UpdateGameplayCamera(float deltaTimeSec, bool barrierRequested) noexcept;
-    [[nodiscard]] bool IsBarrierSelected() const noexcept;
+    void UpdateGameplayCamera(float deltaTimeSec) noexcept;
+    [[nodiscard]] Kimgane::Shared::Items::ItemId GetSelectedChip() const noexcept;
+    void BuildDetectionPulseTest(const std::shared_ptr<Mesh>& cubeMesh, const NetworkObjectAssets& assets);
+    [[nodiscard]] const GameObject* FindDetectionTarget(int objectId) const noexcept;
+    void ScanDetectionPulse();
     [[nodiscard]] DirectX::XMFLOAT3 GetBarrierForward() const noexcept;
     void FireLocalBarrierTestShot();
     // 정화기 모델 배치. 충돌은 mMapCollision.Load()가 Shared 값으로 등록함.
@@ -105,6 +112,16 @@ private:
     BarrierField mBarrierField;
     const wchar_t* mBarrierTestResult = nullptr;
     float mBarrierTestResultRemainingSec = 0.0F;
+    struct DetectionTarget
+    {
+        int objectId;
+        const GameObject* object;
+        float distanceSquared;
+    };
+    std::vector<DetectionTarget> mDetectionTargets;
+    const GameObject* mDetectionTestTarget = nullptr;
+    std::chrono::steady_clock::time_point mDetectionVisibleUntil{};
+    std::chrono::steady_clock::time_point mDetectionNextUse{};
     bool mIsLocalPlayerCollidingWithHouse = false; // 집 접촉 로그를 처음 닿을 때만 찍기 위한 상태
     LocalPlayer* mLocalPlayer = nullptr;
     Kimgane::Shared::Physics::FixedStepClock mPhysicsClock;

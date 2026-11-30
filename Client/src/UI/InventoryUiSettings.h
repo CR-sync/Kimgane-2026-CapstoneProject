@@ -116,6 +116,7 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::Armor:
         return EQUIPMENT_TAB_INDEX;
     case ItemId::Chip:
+    case ItemId::DetectionChip:
         return CHIP_TAB_INDEX;
     case ItemId::HpPotion:
     case ItemId::PuriSyringe:
@@ -132,7 +133,9 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::HpPotion:
         return L"체력 회복약";
     case ItemId::Chip:
-        return L"능력 칩";
+        return L"방벽 칩";
+    case ItemId::DetectionChip:
+        return L"스캔 칩";
     case ItemId::Armor:
         return L"방어구";
     case ItemId::PuriSyringe:
@@ -151,7 +154,9 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::HpPotion:
         return L"체력을 회복하는 의료용 약품입니다.";
     case ItemId::Chip:
-        return L"칩 슬롯에 장착하는 능력 모듈입니다.";
+        return L"E를 누르는 동안 전방에 방벽을 펼칩니다.";
+    case ItemId::DetectionChip:
+        return L"E를 눌러 벽 뒤의 적을 잠시 표시합니다.";
     case ItemId::Armor:
         return L"몸을 보호하는 금속 방어구입니다.";
     case ItemId::PuriSyringe:
@@ -264,6 +269,6 @@ inline constexpr int CHIP_MAX_POWER = 10;
 // 칩을 장착할 때 드는 전력. 칩이 아니면 0.
 [[nodiscard]] constexpr int GetItemChipPowerCost(Kimgane::Shared::Items::ItemId itemId) noexcept
 {
-    return itemId == Kimgane::Shared::Items::ItemId::Chip ? 3 : 0;
+    return Kimgane::Shared::Items::GetItemChipPowerCost(itemId);
 }
 } // namespace Kimgane::Client::InventoryUiSettings

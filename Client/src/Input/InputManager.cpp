@@ -34,7 +34,7 @@ const std::array<InputKey, InputManager::GAMEPLAY_KEY_COUNT> InputManager::GAMEP
     InputKey::MoveForward, InputKey::MoveBackward, InputKey::MoveLeft,   InputKey::MoveRight,
     InputKey::Jump,        InputKey::Aim,          InputKey::Shoot,      InputKey::Interact,
     InputKey::QuickSlot1,  InputKey::QuickSlot2,   InputKey::QuickSlot3, InputKey::QuickSlot4,
-    InputKey::QuickSlot5,
+    InputKey::QuickSlot5, InputKey::UseChip,
 };
 
 void InputManager::Initialize(HWND windowHandle) noexcept
@@ -83,6 +83,7 @@ void InputManager::Update(bool acceptsInput) noexcept
     SetKeyDown(InputKey::ToggleColliderDebug,
                IsVirtualKeyDown(InputSettings::COLLIDER_DEBUG_TOGGLE_VIRTUAL_KEY));
     SetKeyDown(InputKey::Interact, IsVirtualKeyDown(InputSettings::INTERACT_VIRTUAL_KEY));
+    SetKeyDown(InputKey::UseChip, IsVirtualKeyDown(InputSettings::USE_CHIP_VIRTUAL_KEY));
     for (std::size_t slotIndex = 0; slotIndex < std::size(InputSettings::QUICK_SLOT_VIRTUAL_KEYS); ++slotIndex)
     {
         const auto key = static_cast<InputKey>(static_cast<std::size_t>(InputKey::QuickSlot1) + slotIndex);

@@ -32,6 +32,7 @@ enum class InputKey : std::size_t
     Cancel,
     ToggleColliderDebug,
     Interact,
+    UseChip,
     QuickSlot1,
     QuickSlot2,
     QuickSlot3,
@@ -62,7 +63,7 @@ public:
     void Reset() noexcept;
 
     void SetKeyDown(InputKey key, bool isDown) noexcept;
-    // 인벤토리 같은 UI가 열려 있는 동안 이동·점프·조준·사격·F·퀵슬롯 입력과 마우스 시점 회전을 막고 커서를 보여줌.
+    // 인벤토리 같은 UI가 열려 있는 동안 이동·점프·조준·사격·F·E·퀵슬롯 입력과 마우스 시점 회전을 막고 커서를 보여줌.
     // 게임 진행 자체는 멈추지 않음. UI용 키(I, ESC, 클릭)는 계속 읽음.
     void SetGameplayInputBlocked(bool isBlocked) noexcept;
     [[nodiscard]] bool IsGameplayInputBlocked() const noexcept { return mGameplayInputBlocked; }
@@ -83,7 +84,7 @@ private:
     void ClearGameplayKeys() noexcept;
 
     static constexpr std::size_t KEY_COUNT = static_cast<std::size_t>(InputKey::Count);
-    static constexpr std::size_t GAMEPLAY_KEY_COUNT = 13;
+    static constexpr std::size_t GAMEPLAY_KEY_COUNT = 14;
     static const std::array<InputKey, GAMEPLAY_KEY_COUNT> GAMEPLAY_KEYS;
     
     std::array<bool, KEY_COUNT> mCurrentKeys = {};

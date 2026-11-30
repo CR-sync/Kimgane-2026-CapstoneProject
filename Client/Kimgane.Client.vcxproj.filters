@@ -521,6 +521,9 @@
     <None Include="..\Assets\Shaders\BarrierField.hlsl">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="..\Assets\Shaders\DetectionPulse.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="..\Assets\Models\nerea-barrier-field.obj">
       <Filter>Assets</Filter>
     </None>
