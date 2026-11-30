@@ -21,10 +21,11 @@ struct LootEntry
     std::uint32_t maxQuantity;
 };
 
-// 포션 : 방벽 칩 : 탐지펄스 칩 : 방어구 = 1 : 1 : 1 : 1
-inline constexpr std::array<LootEntry, 4> DEFAULT_TABLE = {
+// 포션 : 정화 주사기 : 방벽 칩 : 탐지펄스 칩 : 방어구 = 1 : 1 : 1 : 1 : 1
+inline constexpr std::array<LootEntry, 5> DEFAULT_TABLE = {
 {
     {Kimgane::Shared::Items::ItemId::HpPotion, 1.0, 1, 1},
+    {Kimgane::Shared::Items::ItemId::PuriSyringe, 1.0, 1, 1},
     {Kimgane::Shared::Items::ItemId::BarrierChip, 1.0, 1, 1},
     {Kimgane::Shared::Items::ItemId::DetectionPulseChip, 1.0, 1, 1},
     {Kimgane::Shared::Items::ItemId::Armor, 1.0, 1, 1}
