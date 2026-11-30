@@ -44,6 +44,8 @@ enum PACKET_TYPE
     S2C_INVENTORY_STATE,
     C2S_SET_EQUIPPED,
     S2C_SET_EQUIPPED_RESULT,
+    C2S_SET_BARRIER_STATE,
+    S2C_BARRIER_STATE,
 };
 
 enum DIRECTION
@@ -312,5 +314,26 @@ struct S2C_InventoryState
 // 수신 버퍼와 1바이트 크기 필드에 담을 수 있는지 확인함
 static_assert(sizeof(S2C_InventoryState) <= BUF_SIZE);
 static_assert(sizeof(S2C_InventoryState) <= 255);
+
+// 방벽 전개·해제 및 전개 중 방향 갱신 요청. 플레이어는 접속 세션으로 식별함.
+struct C2S_SetBarrierState
+{
+    unsigned char size;
+    PACKET_TYPE type;
+
+    bool isActive;
+    float yaw; // 방벽이 바라보는 수평 방향 (라디안). 캐릭터 회전과 별개임.
+};
+
+// 해당 플레이어의 방벽 상태. 위치는 기존 플레이어 위치 동기화를 사용함.
+struct S2C_BarrierState
+{
+    unsigned char size;
+    PACKET_TYPE type;
+
+    int objectId; // 방벽을 전개한 플레이어 ID
+    bool isActive;
+    float yaw; // 방벽이 바라보는 수평 방향 (라디안)
+};
 
 #pragma pack(pop)
