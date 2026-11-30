@@ -62,6 +62,8 @@ private:
     void CloseSettingsOverlay();
     // 인벤토리를 여닫으면서 게임 조작 입력 차단·커서 표시도 같이 바꿈
     void SetInventoryOpen(bool isOpen);
+    // 인벤토리에서 누른 사용·장착·해제 요청을 서버로 보내고, 장착 결과 큐를 비움
+    void SendInventoryRequests();
     // 게임 씬에서 I(열기/닫기)·ESC(인벤토리 닫기 또는 설정창) 처리. 이번 프레임 씬 갱신을 건너뛰어야 하면 false.
     [[nodiscard]] bool HandleGameSceneUiInput();
     [[nodiscard]] float GetCameraAspectRatio() const noexcept;

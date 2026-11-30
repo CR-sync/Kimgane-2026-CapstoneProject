@@ -35,13 +35,21 @@ struct UiPointerState
     bool wasClicked = false; // 이번 프레임에 눌렀음
 };
 
-using ChipSlots = std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>;
-
-// 장착 창에 표시하는 장비와 칩 슬롯 상태.
+// 서버가 확정한 장착 상태 (S2C_INVENTORY_STATE). 빈 슬롯은 None.
 struct InventoryEquipState
 {
-    std::array<Kimgane::Shared::Items::ItemId, 4> equipment = {}; // InventoryUiSettings::EQUIP_ROW_LABELS 순서
-    ChipSlots chips = {};
+    // 머리·상체·하체·무기 순서 (InventoryUiSettings::EQUIP_ROW_LABELS와 같음)
+    std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::EQUIPMENT_SLOT_COUNT> equipment = {};
+    std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT> chips = {}; // 칩 슬롯 1~3
+};
+
+// 장착·해제 요청. InventoryUi가 만들고 ClientApplication이 서버에 보냄 (C2S_SET_EQUIPPED).
+// 화면은 바로 바꾸지 않고, 서버가 성공 후 보내는 전체 상태 패킷으로 갱신됨.
+struct InventoryEquipRequest
+{
+    bool isChip = false;  // false: 장비 슬롯, true: 칩 슬롯
+    int slotIndex = 0;    // 장비 0~3, 칩 0~2
+    Kimgane::Shared::Items::ItemId itemId = Kimgane::Shared::Items::ItemId::None; // None이면 해제
 };
 
 // 장비·칩 장착 창 버튼 결과
@@ -49,7 +57,8 @@ enum class InventoryWindowAction
 {
     None,
     Cancel,
-    Confirm
+    Confirm,
+    Unequip // 장착된 슬롯을 클릭함 → 그 슬롯 해제
 };
 
 // 인벤토리 창 배율: 원본 패널이 화면의 정해진 비율 안에 들어가도록. 칩 장착 창도 같은 배율을 씀.
