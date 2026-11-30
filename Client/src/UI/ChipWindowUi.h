@@ -22,8 +22,10 @@ public:
     [[nodiscard]] static int FindEmptySlot(const InventoryEquipState& equipState) noexcept;
     [[nodiscard]] bool CanEquip(const InventoryEquipState& equipState) const noexcept;
 
+    // 장착된 칩 칸을 클릭하면 Unequip을 돌려주고 clickedSlot에 그 칸 번호를 넣음
     [[nodiscard]] InventoryWindowAction Update(const UiPointerState& pointer, float screenWidthPx, float screenHeightPx,
-                                               const InventoryEquipState& equipState) const noexcept;
+                                               const InventoryEquipState& equipState,
+                                               int& clickedSlot) const noexcept;
     void Queue(Dx12Renderer& renderer, const UiPointerState& pointer, const InventoryEquipState& equipState) const;
 
 private:
