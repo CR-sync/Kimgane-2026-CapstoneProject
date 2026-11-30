@@ -47,6 +47,29 @@ constexpr int LOCAL_PULSE_TARGET_ID = -2;
 constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
 
 constexpr std::array LOCAL_CHIPS{ItemId::Chip, ItemId::DetectionChip};
+constexpr auto CHIP_EQUIP_TIMEOUT = std::chrono::seconds(5);
+
+const wchar_t* ChipEquippedMessage(ItemId itemId) noexcept
+{
+    return itemId == ItemId::Chip ? L"방벽 칩 장착 완료 [E]" : L"스캔 칩 장착 완료 [Q]";
+}
+
+const wchar_t* ChipEquipFailureMessage(Kimgane::Shared::Items::EquipStatus status) noexcept
+{
+    using Kimgane::Shared::Items::EquipStatus;
+    switch (status)
+    {
+    case EquipStatus::NotOwned:
+    case EquipStatus::InsufficientQuantity:
+        return L"장착할 수 있는 칩이 부족합니다";
+    case EquipStatus::PowerExceeded:
+        return L"칩 전력 한도를 초과했습니다";
+    case EquipStatus::InvalidSlot:
+        return L"칩 슬롯을 확인해 주세요";
+    default:
+        return L"칩 장착 요청이 거절되었습니다";
+    }
+}
 constexpr float BARRIER_HEIGHT_M = 1.12F;
 constexpr float BARRIER_FORWARD_OFFSET_M = 0.72F;
 // 정면의 스캔 시험 벽은 3m에 둡니다. 방벽 시험탄은 그 벽 앞에서 시작합니다.
@@ -149,6 +172,9 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     mBarrierField.Reset(std::move(barrierFieldMesh), barrierFieldTexture);
     mBarrierTestResult = nullptr;
     mBarrierTestResultRemainingSec = 0.0F;
+    mLocalChips.fill(ItemId::None);
+    mPendingChipEquip.reset();
+    mChipEquipMessage = nullptr;
 
     DirectionalLight& light = GetDirectionalLight();
     light.SetDirection({0.65F, -0.8F, 0.45F});
@@ -269,8 +295,8 @@ void GameScene::ScanDetectionPulse()
 
 void GameScene::UpdateDetectionPulse(bool canActivate)
 {
-    const bool requested = mInputManager != nullptr && GetSelectedChip() == ItemId::DetectionChip &&
-                           mInputManager->WasKeyPressed(InputKey::UseChip);
+    const bool requested = mInputManager != nullptr && IsChipEquipped(ItemId::DetectionChip) &&
+                           mInputManager->WasKeyPressed(InputKey::UseScanChip);
     const auto now = PulseClock::now();
     const bool disconnected = UsesNetworkInput() && (mNetworkManager == nullptr || !mNetworkManager->IsConnected());
     if (disconnected)
@@ -320,10 +346,10 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
     }
     mInteraction.UpdateQuickSlotSelection();
 
-    const bool barrierSelected = GetSelectedChip() == ItemId::Chip;
+    const bool barrierEquipped = IsChipEquipped(ItemId::Chip);
     const InputState input = mInputManager != nullptr ? mInputManager->GetState() : InputState{};
-    const bool barrierRequested = barrierSelected && mInputManager != nullptr &&
-                                  mInputManager->IsKeyDown(InputKey::UseChip) && mLocalPlayer != nullptr &&
+    const bool barrierRequested = barrierEquipped && mInputManager != nullptr &&
+                                  mInputManager->IsKeyDown(InputKey::UseBarrierChip) && mLocalPlayer != nullptr &&
                                   mLocalPlayer->IsActive();
 
     // 컨트롤러가 이번 프레임 이동 입력을 만들기 전에 서버 변이 속도 배율을 반영함.
@@ -351,7 +377,7 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
 
     mBarrierField.Update(deltaTimeSec, barrierRequested);
     mBarrierTestResultRemainingSec = std::max(0.0F, mBarrierTestResultRemainingSec - deltaTimeSec);
-    const bool canFireTestShot = !UsesNetworkInput() && barrierSelected && (!input.mAimDown || barrierRequested);
+    const bool canFireTestShot = !UsesNetworkInput() && barrierEquipped && (!input.mAimDown || barrierRequested);
     if (canFireTestShot && input.mShootPressed && mLocalPlayer != nullptr && mLocalPlayer->IsActive())
     {
         FireLocalBarrierTestShot();
@@ -466,20 +492,102 @@ float GameScene::GetLocalPlayerYaw() const noexcept
     return mLocalPlayer->GetYawRad();
 }
 
-ItemId GameScene::GetSelectedChip() const noexcept
+ChipSlots GameScene::GetEquippedChips() const noexcept
 {
     if (!UsesNetworkInput())
     {
-        const int slot = mInteraction.GetSelectedQuickSlotIndex();
-        return slot >= 0 && static_cast<std::size_t>(slot) < LOCAL_CHIPS.size()
-            ? LOCAL_CHIPS[static_cast<std::size_t>(slot)] : ItemId::None;
+        return mLocalChips;
     }
+    return mNetworkManager != nullptr && mNetworkManager->IsConnected() ? mNetworkManager->GetChips() : ChipSlots{};
+}
+
+bool GameScene::IsChipEquipped(ItemId itemId) const noexcept
+{
+    const auto chips = GetEquippedChips();
+    return itemId != ItemId::None && std::find(chips.begin(), chips.end(), itemId) != chips.end();
+}
+
+void GameScene::RequestChipEquip(const ChipEquipRequest& request)
+{
+    if (mPendingChipEquip)
+    {
+        return;
+    }
+    if (std::find(LOCAL_CHIPS.begin(), LOCAL_CHIPS.end(), request.itemId) == LOCAL_CHIPS.end())
+    {
+        return;
+    }
+    const auto chips = GetEquippedChips();
+    if (request.slotIndex >= chips.size() || chips[request.slotIndex] != ItemId::None)
+    {
+        mChipEquipMessage = L"빈 칩 슬롯을 확인해 주세요";
+        return;
+    }
+
+    if (!UsesNetworkInput())
+    {
+        if (IsChipEquipped(request.itemId))
+        {
+            mChipEquipMessage = L"이미 장착한 칩입니다";
+            return;
+        }
+        mLocalChips[request.slotIndex] = request.itemId;
+        mChipEquipMessage = ChipEquippedMessage(request.itemId);
+        return;
+    }
+
     if (mNetworkManager == nullptr || !mNetworkManager->IsConnected())
     {
-        return ItemId::None;
+        mChipEquipMessage = L"서버에 연결되어 있지 않습니다";
+        return;
     }
-    const auto selected = mInteraction.GetSelectedItemId();
-    return selected == ItemId::Chip || selected == ItemId::DetectionChip ? selected : ItemId::None;
+    mPendingChipEquip = PendingChipEquip{request, PulseClock::now() + CHIP_EQUIP_TIMEOUT};
+    mChipEquipMessage = L"서버 장착 확인 중";
+    mNetworkManager->SendSetEquipped(EquipTarget::Chip, request.slotIndex, request.itemId);
+}
+
+void GameScene::UpdateChipEquip()
+{
+    if (!UsesNetworkInput() || mNetworkManager == nullptr)
+    {
+        return;
+    }
+
+    S2C_SetEquippedResult result{};
+    while (mNetworkManager->GetSetEquippedResult(result))
+    {
+        if (mPendingChipEquip && result.target == EquipTarget::Chip &&
+            result.slotIndex == mPendingChipEquip->request.slotIndex && result.itemId == mPendingChipEquip->request.itemId &&
+            result.status != Kimgane::Shared::Items::EquipStatus::Success)
+        {
+            mChipEquipMessage = ChipEquipFailureMessage(result.status);
+            mPendingChipEquip.reset();
+        }
+    }
+    if (!mPendingChipEquip)
+    {
+        return;
+    }
+
+    const auto pending = *mPendingChipEquip;
+    if (!mNetworkManager->IsConnected())
+    {
+        mChipEquipMessage = L"서버 연결이 끊겼습니다";
+    }
+    else if (mNetworkManager->GetChips()[pending.request.slotIndex] == pending.request.itemId)
+    {
+        // S2C_INVENTORY_STATE의 확정 슬롯에서만 능력을 사용할 수 있습니다.
+        mChipEquipMessage = ChipEquippedMessage(pending.request.itemId);
+    }
+    else if (PulseClock::now() >= pending.deadline)
+    {
+        mChipEquipMessage = L"장착 응답이 지연됩니다. 다시 시도해 주세요";
+    }
+    else
+    {
+        return;
+    }
+    mPendingChipEquip.reset();
 }
 
 DirectX::XMFLOAT3 GameScene::GetBarrierForward() const noexcept
@@ -568,16 +676,35 @@ PlayerHudState GameScene::BuildPlayerHudState() const
         state.moveSpeedMps = mLocalPlayer->GetMoveSpeedMps();
     }
 
-    const auto selectedChip = GetSelectedChip();
-    if (state.interactionPrompt == nullptr && selectedChip == ItemId::DetectionChip)
+    if (state.interactionPrompt == nullptr)
     {
-        state.interactionPrompt = PulseClock::now() < mDetectionNextUse ? L"스캔 재충전 중" : L"[E] 스캔";
-    }
-    else if (state.interactionPrompt == nullptr && selectedChip == ItemId::Chip)
-    {
-        state.interactionPromptWidthPx = PlayerHudSettings::BARRIER_PROMPT_WIDTH_PX;
-        state.interactionPrompt = UsesNetworkInput() ? L"[E 유지] 방벽 전개" :
-            (mBarrierTestResultRemainingSec > 0.0F ? mBarrierTestResult : L"[E 유지] 방벽   [좌클릭] 시험탄");
+        const bool hasBarrier = IsChipEquipped(ItemId::Chip);
+        const bool hasScan = IsChipEquipped(ItemId::DetectionChip);
+        const bool scanCoolingDown = PulseClock::now() < mDetectionNextUse;
+        if (hasBarrier)
+        {
+            state.interactionPromptWidthPx = PlayerHudSettings::BARRIER_PROMPT_WIDTH_PX;
+            if (!UsesNetworkInput() && mBarrierTestResultRemainingSec > 0.0F)
+            {
+                state.interactionPrompt = mBarrierTestResult;
+            }
+            else if (hasScan)
+            {
+                state.interactionPrompt = scanCoolingDown ? L"[E 유지] 방벽   스캔 재충전 중" : L"[E 유지] 방벽   [Q] 스캔";
+            }
+            else
+            {
+                state.interactionPrompt = UsesNetworkInput() ? L"[E 유지] 방벽" : L"[E 유지] 방벽   [좌클릭] 시험탄";
+            }
+        }
+        else if (hasScan)
+        {
+            state.interactionPrompt = scanCoolingDown ? L"스캔 재충전 중" : L"[Q] 스캔";
+        }
+        else if (!UsesNetworkInput())
+        {
+            state.interactionPrompt = L"[I] 칩 장착";
+        }
     }
 
     // 로컬 모드의 두 칩은 HUD와 인벤토리에 함께 표시합니다.
@@ -586,7 +713,7 @@ PlayerHudState GameScene::BuildPlayerHudState() const
         for (std::size_t slot = 0; slot < LOCAL_CHIPS.size(); ++slot)
         {
             const auto itemId = LOCAL_CHIPS[slot];
-            state.quickSlots[slot] = {itemId, PlayerHudSettings::GetItemIconPath(itemId), 1};
+            state.quickSlots[slot] = {itemId, PlayerHudSettings::GetItemIconPath(itemId), 1, IsChipEquipped(itemId)};
         }
     }
     // 온라인 퀵슬롯은 서버 인벤토리 획득 순서를 유지합니다.
@@ -605,6 +732,7 @@ PlayerHudState GameScene::BuildPlayerHudState() const
             slot.itemId = itemId;
             slot.iconPath = PlayerHudSettings::GetItemIconPath(itemId);
             slot.quantity = mNetworkManager->GetItemQuantity(itemId);
+            slot.chipEquipped = IsChipEquipped(itemId);
         }
     }
 
@@ -614,6 +742,9 @@ PlayerHudState GameScene::BuildPlayerHudState() const
 InventoryUiState GameScene::BuildInventoryUiState() const
 {
     InventoryUiState state;
+    state.chips = GetEquippedChips();
+    state.chipEquipPending = mPendingChipEquip.has_value();
+    state.chipEquipMessage = mChipEquipMessage;
     if (!UsesNetworkInput())
     {
         for (const auto itemId : LOCAL_CHIPS)

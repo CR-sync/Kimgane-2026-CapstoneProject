@@ -14,6 +14,7 @@ struct QuickSlotState
     Kimgane::Shared::Items::ItemId itemId = Kimgane::Shared::Items::ItemId::None;
     const wchar_t* iconPath = nullptr;
     std::uint64_t quantity = 0;
+    bool chipEquipped = false;
 };
 
 // HUD가 그릴 값 묶음. GameScene이 매 프레임 채워서 넘김.

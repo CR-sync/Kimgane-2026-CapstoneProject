@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -75,6 +76,8 @@ public:
     [[nodiscard]] PlayerHudState BuildPlayerHudState() const;
     // I키 인벤토리 창에 표시할 보유 아이템(획득 순서)을 모음
     [[nodiscard]] InventoryUiState BuildInventoryUiState() const;
+    void RequestChipEquip(const ChipEquipRequest& request);
+    void UpdateChipEquip();
     // 서버 위치 수신. 내 캐릭터면 예측 위치를 보정하고, 아니면 NetworkObjectSync에 넘김.
     void UpdateNetworkPlayerPosition(int playerId, const DirectX::XMFLOAT3& positionM, float yaw);
     void RemoveNetworkPlayer(int playerId);
@@ -88,7 +91,8 @@ protected:
 private:
     // 마우스 입력으로 3인칭 카메라를 회전시키고 로컬 플레이어를 따라가게 함. 오브젝트 갱신 직후 호출.
     void UpdateGameplayCamera(float deltaTimeSec) noexcept;
-    [[nodiscard]] Kimgane::Shared::Items::ItemId GetSelectedChip() const noexcept;
+    [[nodiscard]] ChipSlots GetEquippedChips() const noexcept;
+    [[nodiscard]] bool IsChipEquipped(Kimgane::Shared::Items::ItemId itemId) const noexcept;
     void BuildDetectionPulseTest(const std::shared_ptr<Mesh>& cubeMesh, const NetworkObjectAssets& assets);
     [[nodiscard]] const GameObject* FindDetectionTarget(int objectId) const noexcept;
     void ScanDetectionPulse();
@@ -109,6 +113,14 @@ private:
     Kimgane::Shared::World::TestMapCollision mMapCollision;
     NetworkObjectSync mNetworkObjects;
     PlayerInteraction mInteraction;
+    struct PendingChipEquip
+    {
+        ChipEquipRequest request;
+        std::chrono::steady_clock::time_point deadline;
+    };
+    ChipSlots mLocalChips = {};
+    std::optional<PendingChipEquip> mPendingChipEquip;
+    const wchar_t* mChipEquipMessage = nullptr;
     BarrierField mBarrierField;
     const wchar_t* mBarrierTestResult = nullptr;
     float mBarrierTestResultRemainingSec = 0.0F;

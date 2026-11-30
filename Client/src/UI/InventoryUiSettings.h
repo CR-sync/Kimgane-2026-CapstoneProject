@@ -42,6 +42,7 @@ inline const DirectX::XMFLOAT4 QUANTITY_VALUE_RECT = {480.0F, 284.0F, 88.0F, 40.
 // 상세 정보와 설명 사이 구분선 (배경 PNG에 없어서 직접 그림)
 inline const DirectX::XMFLOAT4 DETAIL_DIVIDER_RECT = {68.0F, 428.0F, 500.0F, 2.0F};
 inline const DirectX::XMFLOAT4 DESCRIPTION_RECT = {68.0F, 448.0F, 500.0F, 152.0F};
+inline const DirectX::XMFLOAT4 CHIP_STATUS_RECT = {68.0F, 590.0F, 500.0F, 54.0F};
 // 칩 탭에서만 보유 수량 아래에 보여주는 '장착 전력' 줄 (layout.json에 없어서 미리보기 위치에 맞춤)
 inline const DirectX::XMFLOAT4 POWER_COST_LABEL_RECT = {310.0F, 330.0F, 150.0F, 40.0F};
 inline const DirectX::XMFLOAT4 POWER_COST_VALUE_RECT = {480.0F, 330.0F, 88.0F, 40.0F};
@@ -156,7 +157,7 @@ inline constexpr int TAB_COUNT = 3;
     case ItemId::Chip:
         return L"E를 누르는 동안 전방에 방벽을 펼칩니다.";
     case ItemId::DetectionChip:
-        return L"E를 눌러 벽 뒤의 적을 잠시 표시합니다.";
+        return L"Q를 눌러 벽 뒤의 적을 잠시 표시합니다.";
     case ItemId::Armor:
         return L"몸을 보호하는 금속 방어구입니다.";
     case ItemId::PuriSyringe:

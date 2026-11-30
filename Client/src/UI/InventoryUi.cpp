@@ -48,32 +48,32 @@ bool InventoryUi::CloseSubWindow() noexcept
     return true;
 }
 
-void InventoryUi::Update(const InputManager& inputManager, float screenWidthPx, float screenHeightPx,
-                         const InventoryUiState& state)
+std::optional<ChipEquipRequest> InventoryUi::Update(const InputManager& inputManager, float screenWidthPx,
+                                                      float screenHeightPx, const InventoryUiState& state)
 {
     if (!mIsOpen)
     {
-        return;
+        return std::nullopt;
     }
 
     mPointer.cursorPx = inputManager.GetCursorPositionPx();
     mPointer.isDown = inputManager.IsKeyDown(InputKey::UiClick);
     mPointer.wasClicked = inputManager.WasKeyPressed(InputKey::UiClick);
 
-    // 장착 창이 떠 있으면 클릭은 그 창만 받음
     if (mEquipmentWindow.IsOpen() || mChipWindow.IsOpen())
     {
-        UpdateSubWindows(screenWidthPx, screenHeightPx);
-        return;
+        return UpdateSubWindows(screenWidthPx, screenHeightPx, state);
     }
     UpdateMainWindow(screenWidthPx, screenHeightPx, state);
+    return std::nullopt;
 }
 
-void InventoryUi::UpdateSubWindows(float screenWidthPx, float screenHeightPx)
+std::optional<ChipEquipRequest> InventoryUi::UpdateSubWindows(float screenWidthPx, float screenHeightPx,
+                                                                const InventoryUiState& state)
 {
-    // TODO: 장착 패킷이 생기면 서버에 요청하고, 결과로 mEquipState를 갱신
     if (mEquipmentWindow.IsOpen())
     {
+        // 장비 장착 창의 기존 로컬 미리보기입니다.
         const InventoryWindowAction action = mEquipmentWindow.Update(mPointer, screenWidthPx, screenHeightPx);
         if (action == InventoryWindowAction::Confirm)
         {
@@ -84,18 +84,28 @@ void InventoryUi::UpdateSubWindows(float screenWidthPx, float screenHeightPx)
         {
             mEquipmentWindow.Close();
         }
-        return;
+        return std::nullopt;
     }
 
-    const InventoryWindowAction action = mChipWindow.Update(mPointer, screenWidthPx, screenHeightPx, mEquipState);
-    if (action == InventoryWindowAction::Confirm)
+    InventoryEquipState equipState = mEquipState;
+    equipState.chips = state.chips;
+    const auto action = mChipWindow.Update(mPointer, screenWidthPx, screenHeightPx, equipState);
+    if (action == InventoryWindowAction::None)
     {
-        mEquipState.chips[static_cast<std::size_t>(ChipWindowUi::FindEmptySlot(mEquipState))] = mChipWindow.GetItemId();
+        return std::nullopt;
     }
-    if (action != InventoryWindowAction::None)
+    const auto itemId = mChipWindow.GetItemId();
+    mChipWindow.Close();
+    if (action != InventoryWindowAction::Confirm || state.chipEquipPending)
     {
-        mChipWindow.Close();
+        return std::nullopt;
     }
+    const int slot = ChipWindowUi::FindEmptySlot(equipState);
+    if (slot < 0)
+    {
+        return std::nullopt;
+    }
+    return ChipEquipRequest{static_cast<std::uint8_t>(slot), itemId};
 }
 
 void InventoryUi::UpdateMainWindow(float screenWidthPx, float screenHeightPx, const InventoryUiState& state)
@@ -133,7 +143,7 @@ void InventoryUi::UpdateMainWindow(float screenWidthPx, float screenHeightPx, co
 
     const InventoryItemView* selectedItem = FindSelectedItem(state);
     if (!InventoryUiDraw::WasButtonClicked(layout.ToScreen(ACTION_BUTTON_RECT), mPointer,
-                                           IsActionButtonEnabled(selectedItem)))
+                                           IsActionButtonEnabled(selectedItem, state.chipEquipPending)))
     {
         return;
     }
@@ -163,12 +173,21 @@ void InventoryUi::Queue(Dx12Renderer& renderer, const InventoryUiState& state) c
     const std::vector<const InventoryItemView*> tabItems = CollectTabItems(state);
     const int selectedIndex = GetValidSelectedIndex(static_cast<int>(tabItems.size()));
     QueueHeader(renderer, layout);
-    QueueDetail(renderer, layout, selectedIndex >= 0 ? tabItems[static_cast<std::size_t>(selectedIndex)] : nullptr);
+    const auto* selectedItem = selectedIndex >= 0 ? tabItems[static_cast<std::size_t>(selectedIndex)] : nullptr;
+    QueueDetail(renderer, layout, selectedItem, state.chipEquipPending);
+    if (mSelectedTabIndex == InventoryUiSettings::CHIP_TAB_INDEX && state.chipEquipMessage != nullptr)
+    {
+        renderer.QueueUiText(state.chipEquipMessage, layout.ToScreen(InventoryUiSettings::CHIP_STATUS_RECT),
+                             InventoryUiSettings::HIGHLIGHT_TEXT_COLOR,
+                             layout.ToScreenSize(InventoryUiSettings::DESCRIPTION_FONT_SIZE), ALIGN_LEFT, ALIGN_MIDDLE);
+    }
     QueueBag(renderer, layout, tabItems, selectedIndex);
 
     // 장착 창은 인벤토리 위에 겹쳐 그림
     mEquipmentWindow.Queue(renderer, mPointer, mEquipState);
-    mChipWindow.Queue(renderer, mPointer, mEquipState);
+    InventoryEquipState equipState = mEquipState;
+    equipState.chips = state.chips;
+    mChipWindow.Queue(renderer, mPointer, equipState);
 }
 
 UiPanelLayout InventoryUi::BuildLayout(float screenWidthPx, float screenHeightPx) noexcept
@@ -225,7 +244,7 @@ const InventoryItemView* InventoryUi::FindSelectedItem(const InventoryUiState& s
     return selectedIndex >= 0 ? tabItems[static_cast<std::size_t>(selectedIndex)] : nullptr;
 }
 
-bool InventoryUi::IsActionButtonEnabled(const InventoryItemView* selectedItem) const noexcept
+bool InventoryUi::IsActionButtonEnabled(const InventoryItemView* selectedItem, bool chipEquipPending) const noexcept
 {
     using namespace InventoryUiSettings;
 
@@ -238,7 +257,7 @@ bool InventoryUi::IsActionButtonEnabled(const InventoryItemView* selectedItem) c
     case EQUIPMENT_TAB_INDEX:
         return InventoryUiSettings::GetItemEquipmentSlot(selectedItem->itemId) >= 0;
     case CHIP_TAB_INDEX:
-        return InventoryUiSettings::GetItemChipPowerCost(selectedItem->itemId) > 0;
+        return !chipEquipPending && InventoryUiSettings::GetItemChipPowerCost(selectedItem->itemId) > 0;
     default:
         return false; // TODO: 조합 규칙이 정해지면 조합 창 연결
     }
@@ -263,7 +282,7 @@ void InventoryUi::QueueHeader(Dx12Renderer& renderer, const UiPanelLayout& layou
 }
 
 void InventoryUi::QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layout,
-                              const InventoryItemView* selectedItem) const
+                              const InventoryItemView* selectedItem, bool chipEquipPending) const
 {
     using namespace InventoryUiSettings;
 
@@ -273,7 +292,7 @@ void InventoryUi::QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layou
     renderer.QueueUiFillRect(layout.ToScreen(DETAIL_DIVIDER_RECT), DIVIDER_COLOR);
     // 아이템이 없어도 버튼 자리는 흐리게 보여줌
     InventoryUiDraw::QueueButton(renderer, layout.ToScreen(ACTION_BUTTON_RECT), ACTION_BUTTON_LABELS[mSelectedTabIndex],
-                                 layout.ToScreenSize(BUTTON_FONT_SIZE), mPointer, IsActionButtonEnabled(selectedItem),
+                                 layout.ToScreenSize(BUTTON_FONT_SIZE), mPointer, IsActionButtonEnabled(selectedItem, chipEquipPending),
                                  true);
 
     if (selectedItem == nullptr)

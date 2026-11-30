@@ -72,6 +72,19 @@ inline constexpr wchar_t QUICK_SLOT_FRAME_SELECTED_PATH[] = L"Assets/Textures/UI
 // ---------------------------------------------------------------------------
 inline constexpr float INTERACTION_PROMPT_WIDTH_PX = 170.0F;
 inline constexpr float BARRIER_PROMPT_WIDTH_PX = 330.0F;
+[[nodiscard]] constexpr const wchar_t* GetChipKeyLabel(Kimgane::Shared::Items::ItemId itemId) noexcept
+{
+    using Kimgane::Shared::Items::ItemId;
+    switch (itemId)
+    {
+    case ItemId::Chip:
+        return L"E";
+    case ItemId::DetectionChip:
+        return L"Q";
+    default:
+        return nullptr;
+    }
+}
 inline constexpr float INTERACTION_PROMPT_HEIGHT_PX = 34.0F;
 inline constexpr float INTERACTION_PROMPT_GAP_ABOVE_QUICK_SLOT_PX = 18.0F;
 inline constexpr float INTERACTION_PROMPT_FONT_SIZE_DIP = 16.0F;

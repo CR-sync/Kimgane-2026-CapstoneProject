@@ -35,11 +35,13 @@ struct UiPointerState
     bool wasClicked = false; // 이번 프레임에 눌렀음
 };
 
-// 장착 상태. TODO: 장착 패킷이 생기면 서버가 보낸 값으로 교체 (지금은 클라 화면에만 표시하고 실제 효과 없음)
+using ChipSlots = std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>;
+
+// 장착 창에 표시하는 장비와 칩 슬롯 상태.
 struct InventoryEquipState
 {
     std::array<Kimgane::Shared::Items::ItemId, 4> equipment = {}; // InventoryUiSettings::EQUIP_ROW_LABELS 순서
-    std::array<Kimgane::Shared::Items::ItemId, 3> chips = {};     // 칩 슬롯 1~3
+    ChipSlots chips = {};
 };
 
 // 장비·칩 장착 창 버튼 결과

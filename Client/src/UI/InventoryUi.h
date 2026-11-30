@@ -6,6 +6,7 @@
 #include "InventoryUiSettings.h"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace Kimgane::Client
@@ -20,11 +21,20 @@ struct InventoryItemView
     std::uint64_t quantity = 0;
 };
 
+struct ChipEquipRequest
+{
+    std::uint8_t slotIndex;
+    Kimgane::Shared::Items::ItemId itemId;
+};
+
 // 인벤토리 창이 그릴 값 묶음. GameScene이 매 프레임 채워서 넘김.
 struct InventoryUiState
 {
     // 획득 순서대로. 가방 칸 수(16)를 넘는 아이템은 표시하지 않음.
     std::vector<InventoryItemView> items;
+    ChipSlots chips = {};
+    bool chipEquipPending = false;
+    const wchar_t* chipEquipMessage = nullptr;
 };
 
 // I키로 여닫는 인벤토리 창.
@@ -43,8 +53,8 @@ public:
     bool CloseSubWindow() noexcept;
 
     // 클릭 처리. 열려 있을 때만 호출.
-    void Update(const InputManager& inputManager, float screenWidthPx, float screenHeightPx,
-                const InventoryUiState& state);
+    [[nodiscard]] std::optional<ChipEquipRequest> Update(const InputManager& inputManager, float screenWidthPx,
+                                                         float screenHeightPx, const InventoryUiState& state);
     void Queue(Dx12Renderer& renderer, const InventoryUiState& state) const;
 
 private:
@@ -56,13 +66,15 @@ private:
     [[nodiscard]] int GetValidSelectedIndex(int itemCount) const noexcept;
     [[nodiscard]] const InventoryItemView* FindSelectedItem(const InventoryUiState& state) const;
     // 상세 아래 버튼을 누를 수 있는지 (조합은 아직 기능이 없어서 항상 false)
-    [[nodiscard]] bool IsActionButtonEnabled(const InventoryItemView* selectedItem) const noexcept;
+    [[nodiscard]] bool IsActionButtonEnabled(const InventoryItemView* selectedItem, bool chipEquipPending) const noexcept;
 
-    void UpdateSubWindows(float screenWidthPx, float screenHeightPx);
+    [[nodiscard]] std::optional<ChipEquipRequest> UpdateSubWindows(float screenWidthPx, float screenHeightPx,
+                                                                   const InventoryUiState& state);
     void UpdateMainWindow(float screenWidthPx, float screenHeightPx, const InventoryUiState& state);
 
     void QueueHeader(Dx12Renderer& renderer, const UiPanelLayout& layout) const;
-    void QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layout, const InventoryItemView* selectedItem) const;
+    void QueueDetail(Dx12Renderer& renderer, const UiPanelLayout& layout,
+                     const InventoryItemView* selectedItem, bool chipEquipPending) const;
     void QueueBag(Dx12Renderer& renderer, const UiPanelLayout& layout,
                   const std::vector<const InventoryItemView*>& tabItems, int selectedIndex) const;
 

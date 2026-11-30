@@ -144,7 +144,8 @@ void PlayerHud::QueueQuickSlots(Dx12Renderer& renderer, const PlayerHudState& st
         const QuickSlotState& slot = state.quickSlots[static_cast<size_t>(slotIndex)];
         const float leftPx = startLeftPx + (QUICK_SLOT_SIZE_PX + QUICK_SLOT_GAP_PX) * static_cast<float>(slotIndex);
         const float rightPx = leftPx + QUICK_SLOT_SIZE_PX;
-        const bool isSelected = slotIndex == state.selectedQuickSlotIndex;
+        const wchar_t* chipKey = GetChipKeyLabel(slot.itemId);
+        const bool isSelected = chipKey != nullptr ? slot.chipEquipped : slotIndex == state.selectedQuickSlotIndex;
 
         // 1) 슬롯 틀 (선택된 칸은 청록 테두리 버전)
         renderer.QueueUiImage(isSelected ? QUICK_SLOT_FRAME_SELECTED_PATH : QUICK_SLOT_FRAME_PATH,
@@ -154,14 +155,15 @@ void PlayerHud::QueueQuickSlots(Dx12Renderer& renderer, const PlayerHudState& st
         const bool hasQuantity = slot.itemId != ItemId::None;
         if (slot.iconPath != nullptr)
         {
-            const float opacity = hasQuantity && slot.quantity > 0 ? 1.0F : QUICK_SLOT_UNAVAILABLE_OPACITY;
+            const bool isAvailable = hasQuantity && slot.quantity > 0 && (chipKey == nullptr || slot.chipEquipped);
+            const float opacity = isAvailable ? 1.0F : QUICK_SLOT_UNAVAILABLE_OPACITY;
             renderer.QueueUiImage(slot.iconPath,
                                   {leftPx + iconInsetPx, topPx + iconInsetPx, rightPx - iconInsetPx, bottomPx - iconInsetPx},
                                   opacity);
         }
 
-        // 3) 왼쪽 위 슬롯 번호(1~5)
-        renderer.QueueUiText(std::to_wstring(slotIndex + 1),
+        // 3) 칩 발동 키 또는 일반 퀵슬롯 번호
+        renderer.QueueUiText(chipKey != nullptr ? std::wstring(chipKey) : std::to_wstring(slotIndex + 1),
                              {leftPx + textInsetPx, topPx + textInsetPx * 0.6F, rightPx, bottomPx}, QUICK_SLOT_TEXT_COLOR,
                              QUICK_SLOT_KEY_FONT_SIZE_DIP, ALIGN_LEFT, ALIGN_TOP);
 

@@ -351,6 +351,7 @@ void ClientApplication::UpdateAndRender()
     if (mActiveSceneType != ActiveSceneType::Title && mActiveGameScene != nullptr)
     {
         mActiveGameScene->UpdateDetectionPulse(!mSettingsOverlayVisible);
+        mActiveGameScene->UpdateChipEquip();
     }
     Render();
     UpdateWindowTitle(deltaTimeSec);
@@ -434,8 +435,12 @@ void ClientApplication::UpdateScene(float deltaTimeSec)
     {
         if (mInventoryUi.IsOpen())
         {
-            mInventoryUi.Update(mInputManager, mRenderer.GetUiWidthPx(), mRenderer.GetUiHeightPx(),
-                                mActiveGameScene->BuildInventoryUiState());
+            const auto request = mInventoryUi.Update(mInputManager, mRenderer.GetUiWidthPx(),
+                                                     mRenderer.GetUiHeightPx(), mActiveGameScene->BuildInventoryUiState());
+            if (request)
+            {
+                mActiveGameScene->RequestChipEquip(*request);
+            }
         }
         // 인벤토리가 열려 있어도 게임은 계속 진행됨 (조작 입력만 InputManager에서 막힘)
         mActiveGameScene->Update(deltaTimeSec, mGameClock.GetElapsedTimeSec());
