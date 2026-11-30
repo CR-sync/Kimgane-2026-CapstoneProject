@@ -61,6 +61,7 @@ public:
 
     void SendOpenItemBoxResult(int objectId, OpenItemBoxStatus status,
         Kimgane::Shared::Items::ItemReward reward = {}, std::uint64_t totalQuantity = 0);
+    void SendChipSlotResult(const Player& player, std::uint32_t requestId, ChipEquipStatus status);
     void SendLoginSuccess();
     void SendAvatarInfo(const Player& player);
     void SendInventoryState(const Player& player);

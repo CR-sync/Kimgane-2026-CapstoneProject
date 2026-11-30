@@ -60,6 +60,14 @@ namespace Kimgane::Client
         void SendRotate(float yaw);
         void SendJump();
         void SendOpenItemBox(int objectId);
+        // itemId가 None이면 해당 슬롯 해제. 요청만 보내고 서버 응답으로 상태를 갱신.
+        void SendSetChipSlot(std::uint32_t requestId, std::uint8_t slotIndex,
+            Kimgane::Shared::Items::ItemId itemId);
+        bool GetChipSlotResult(S2C_SetChipSlotResult& result);
+        [[nodiscard]] const std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
+        {
+            return mChips;
+        }
         void SendStartPurification();
         void SendUsePuriSyringe();
         // itemId가 None이면 해제 요청임. 장비 슬롯은 0~3, 칩 슬롯은 0~2임
@@ -141,6 +149,8 @@ namespace Kimgane::Client
         std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::EQUIPMENT_SLOT_COUNT> mEquipment{};
         std::array<Kimgane::Shared::Items::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT> mChips{};
         std::queue<S2C_OpenItemBoxResult> mOpenItemBoxResults;
+        // 서버가 반환한 전체 장착 슬롯과 아직 꺼내지 않은 요청 결과
+        std::queue<S2C_SetChipSlotResult> mChipSlotResults;
         std::queue<S2C_SetEquippedResult> mSetEquippedResults;
 
         int mReadCursor = 0;
