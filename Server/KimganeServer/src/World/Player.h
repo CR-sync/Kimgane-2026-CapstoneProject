@@ -7,6 +7,7 @@
 #include "../../../../Shared/World/TestMapSettings.h"
 #include "../../../../Shared/Protocol.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 class Player final : public GameObject
@@ -22,6 +23,51 @@ public:
 
     [[nodiscard]] Inventory& GetInventory() noexcept { return mInventory; }
     [[nodiscard]] const Inventory& GetInventory() const noexcept { return mInventory; }
+
+    [[nodiscard]] const std::array<Inventory::ItemId, CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
+    {
+        return mEquippedChips;
+    }
+
+    // None이면 해제. 장착해도 인벤토리 보유량은 줄이지 않음.
+    [[nodiscard]] ChipEquipStatus SetChipSlot(int slotIndex, Inventory::ItemId itemId)
+    {
+        using ItemId = Inventory::ItemId;
+        if (slotIndex < 0 || slotIndex >= CHIP_SLOT_COUNT)
+            return ChipEquipStatus::InvalidSlot;
+
+        if (itemId == ItemId::None)
+        {
+            mEquippedChips[slotIndex] = ItemId::None;
+            return ChipEquipStatus::Success;
+        }
+
+        // 기존 일반 Chip은 신규 장착에 사용하지 않음.
+        if (itemId != ItemId::BarrierChip && itemId != ItemId::DetectionPulseChip)
+            return ChipEquipStatus::InvalidItem;
+
+        int equippedCount = 1;
+        int usedPower = ChipEquipmentSettings::POWER_PER_CHIP;
+        for (int i = 0; i < CHIP_SLOT_COUNT; ++i)
+        {
+            // 교체할 슬롯은 기존 칩을 제외하고 계산
+            if (i == slotIndex)
+                continue;
+
+            if (mEquippedChips[i] == itemId)
+                ++equippedCount;
+            if (mEquippedChips[i] != ItemId::None)
+                usedPower += ChipEquipmentSettings::POWER_PER_CHIP;
+        }
+
+        if (mInventory.GetQuantity(itemId) < static_cast<Inventory::Quantity>(equippedCount))
+            return ChipEquipStatus::NotOwned;
+        if (usedPower > ChipEquipmentSettings::MAX_POWER)
+            return ChipEquipStatus::PowerExceeded;
+
+        mEquippedChips[slotIndex] = itemId;
+        return ChipEquipStatus::Success;
+    }
 
     [[nodiscard]] float GetMutation() const noexcept { return mMutation; }
 
@@ -68,4 +114,5 @@ public:
 private:
     float mMutation = PlayerMutationSettings::INITIAL_VALUE;
     Inventory mInventory;
+    std::array<Inventory::ItemId, CHIP_SLOT_COUNT> mEquippedChips = {};
 };
