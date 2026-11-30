@@ -44,6 +44,8 @@ void PacketHandler::HandlePacket(Server& server, Session* session, unsigned char
         HandleOpenItemBox(server, session, packet);
         break;
 
+    case C2S_SET_BARRIER_STATE:
+        HandleSetBarrierState(server, session, *player, packet);
     case C2S_SET_CHIP_SLOT:
         HandleSetChipSlot(session, *player, packet);
         break;
@@ -107,6 +109,22 @@ void PacketHandler::HandleOpenItemBox(Server& server, Session* session, unsigned
     server.HandleOpenItemBox(*session, request.objectId);
 }
 
+void PacketHandler::HandleSetBarrierState(Server& server, Session* session, Player& player, unsigned char* packet)
+{
+    if (packet[0] != sizeof(C2S_SetBarrierState) || !session->IsConnected())
+        return;
+
+    const auto& request = *reinterpret_cast<const C2S_SetBarrierState*>(packet);
+    if (!std::isfinite(request.yaw))
+        return;
+
+    // 요청자의 플레이어는 접속 세션으로 이미 식별된 상태.
+    player.SetBarrierState(request.isActive, request.yaw);
+    for (const auto& recipient : server.GetSessions())
+    {
+        if (recipient && recipient->IsConnected())
+            recipient->SendBarrierState(player);
+    }
 void PacketHandler::HandleSetChipSlot(Session* session, Player& player, unsigned char* packet)
 {
     if (packet[0] != sizeof(C2S_SetChipSlot) || !session->IsConnected())
@@ -142,6 +160,7 @@ void PacketHandler::HandleLogin(Server& server, Session* session, Player& player
     session->SendLoginSuccess();
     // 로그인 직후 본인의 보유 목록과 장착 상태 전체 전달함
     session->SendInventoryState(player);
+    session->SendBarrierState(player);
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         if (server.GetSessions()[i] && server.GetSessions()[i]->IsConnected() && server.GetSessions()[i].get() != session)
@@ -150,7 +169,9 @@ void PacketHandler::HandleLogin(Server& server, Session* session, Player& player
             if (!otherPlayer)
                 continue;
             session->SendAddObject(*otherPlayer);
+            session->SendBarrierState(*otherPlayer);
             server.GetSessions()[i]->SendAddObject(player);
+            server.GetSessions()[i]->SendBarrierState(player);
         }
     }
 

@@ -27,6 +27,10 @@ namespace Kimgane::Client
         int mCurrentHp = 0;
         float mMutation = 0.0F;
         float mMoveSpeed = 1.0F;
+
+        // 서버가 알려준 방벽 상태. 캐릭터 방향 mYaw와 별도로 사용함.
+        bool mIsBarrierActive = false;
+        float mBarrierYaw = 0.0F;
     };
 
     struct LocationUpdate 
@@ -59,6 +63,8 @@ namespace Kimgane::Client
         void SendMoveStop(int direction, float yaw);
         void SendRotate(float yaw);
         void SendJump();
+        // 전개·해제 및 전개 중 방향 변경 시 호출. yaw는 수평 방향(라디안).
+        void SendSetBarrierState(bool isActive, float yaw);
         void SendOpenItemBox(int objectId);
         // itemId가 None이면 해당 슬롯 해제. 요청만 보내고 서버 응답으로 상태를 갱신.
         void SendSetChipSlot(std::uint32_t requestId, std::uint8_t slotIndex,

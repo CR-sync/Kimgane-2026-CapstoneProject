@@ -24,6 +24,14 @@ public:
     [[nodiscard]] Inventory& GetInventory() noexcept { return mInventory; }
     [[nodiscard]] const Inventory& GetInventory() const noexcept { return mInventory; }
 
+    [[nodiscard]] bool IsBarrierActive() const noexcept { return mIsBarrierActive; }
+    [[nodiscard]] float GetBarrierYawRad() const noexcept { return mBarrierYaw; }
+
+    // 방벽 방향은 카메라의 수평 방향이므로 캐릭터 회전과 별도로 저장함.
+    void SetBarrierState(bool isActive, float yaw)
+    {
+        mIsBarrierActive = isActive;
+        mBarrierYaw = yaw;
     [[nodiscard]] const std::array<Inventory::ItemId, Kimgane::Shared::Items::CHIP_SLOT_COUNT>& GetEquippedChips() const noexcept
     {
         return mInventory.GetChips();
@@ -94,4 +102,6 @@ public:
 private:
     float mMutation = PlayerMutationSettings::INITIAL_VALUE;
     Inventory mInventory;
+    bool mIsBarrierActive = false;
+    float mBarrierYaw = 0.0F;
 };

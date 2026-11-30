@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include <iostream>
+#include <cmath>
 #include <WinSock2.h>
 #include <WS2tcpip.h>
 
@@ -328,6 +329,19 @@ namespace Kimgane::Client
         return true;
     }
 
+    void NetworkManager::SendSetBarrierState(bool isActive, float yaw)
+    {
+        if (!IsConnected() || !std::isfinite(yaw))
+            return;
+
+        C2S_SetBarrierState packet{};
+        packet.size = sizeof(packet);
+        packet.type = C2S_SET_BARRIER_STATE;
+        packet.isActive = isActive;
+        packet.yaw = yaw;
+        send(mSocket, reinterpret_cast<char*>(&packet), sizeof(packet), 0);
+    }
+
     void NetworkManager::SendStartPurification()
     {
         if (!IsConnected())
@@ -375,6 +389,7 @@ namespace Kimgane::Client
         case S2C_DAMAGE: expectedSize = sizeof(S2C_Damage); break;
         case S2C_REMOVE_OBJECT: expectedSize = sizeof(S2C_RemoveObject); break;
         case S2C_ROTATE: expectedSize = sizeof(S2C_Rotate); break;
+        case S2C_BARRIER_STATE: expectedSize = sizeof(S2C_BarrierState); break;
         case S2C_OPEN_ITEM_BOX_RESULT: expectedSize = sizeof(S2C_OpenItemBoxResult); break;
         case S2C_SET_CHIP_SLOT_RESULT: expectedSize = sizeof(S2C_SetChipSlotResult); break;
         case S2C_PURI_SYRING_RESULT: expectedSize = sizeof(S2C_PuriSyringResult); break;
@@ -405,6 +420,18 @@ namespace Kimgane::Client
                 Shutdown();
             break;
         }
+        case S2C_BARRIER_STATE:
+        {
+            const auto& message = *reinterpret_cast<const S2C_BarrierState*>(packet);
+            if (!IsValidObjectId(message.objectId, ObjectType::Player) || !std::isfinite(message.yaw))
+                return;
+
+            auto it = mObjects.find(message.objectId);
+            if (it == mObjects.end() || !it->second.mIsActive || it->second.mType != ObjectType::Player)
+                return;
+
+            it->second.mIsBarrierActive = message.isActive;
+            it->second.mBarrierYaw = message.yaw;
         case S2C_SET_CHIP_SLOT_RESULT:
         {
             const auto& message = *reinterpret_cast<const S2C_SetChipSlotResult*>(packet);

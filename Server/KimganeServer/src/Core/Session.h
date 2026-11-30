@@ -71,6 +71,7 @@ public:
     void SendAddObject(const GameObject& object, int maxHp = 0, int currentHp = 0);
     void SendRemoveObject(int objectId);
     void SendRotateObject(const GameObject& object);
+    void SendBarrierState(const Player& player);
     void SendDamage(int attackerId, int targetId, int damage, int maxHp, int currentHp);
 
 private:

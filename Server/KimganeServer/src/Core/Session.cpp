@@ -270,3 +270,14 @@ void Session::SendDamage(int attackerId, int targetId, int damage, int maxHp, in
                << " damage=" << packet.damage << " maxHp=" << packet.maxHp
                << " currentHp=" << packet.currentHp << '\n';
 }
+
+void Session::SendBarrierState(const Player& player)
+{
+    S2C_BarrierState packet{};
+    packet.size = sizeof(packet);
+    packet.type = S2C_BARRIER_STATE;
+    packet.objectId = player.GetId();
+    packet.isActive = player.IsBarrierActive();
+    packet.yaw = player.GetBarrierYawRad();
+    DoSend(sizeof(packet), reinterpret_cast<char*>(&packet));
+}
