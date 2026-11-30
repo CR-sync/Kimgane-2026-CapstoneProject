@@ -5,9 +5,9 @@
 #include "InventoryUiSettings.h"
 #include "PlayerHudSettings.h"
 #include "TextLabel.h"
+#include "../Gameplay/Chip.h"
 #include "../Rendering/Dx12Renderer.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <string>
 
@@ -41,28 +41,6 @@ void ChipWindowUi::Close() noexcept
     mIsOpen = false;
 }
 
-int ChipWindowUi::FindEmptySlot(const InventoryEquipState& equipState) noexcept
-{
-    for (std::size_t slotIndex = 0; slotIndex < equipState.chips.size(); ++slotIndex)
-    {
-        if (equipState.chips[slotIndex] == ItemId::None)
-        {
-            return static_cast<int>(slotIndex);
-        }
-    }
-    return -1;
-}
-
-bool ChipWindowUi::CanEquip(const InventoryEquipState& equipState) const noexcept
-{
-    const int powerCost = Kimgane::Shared::Items::GetItemChipPowerCost(mItemId);
-    const auto equippedCount =
-        static_cast<std::uint64_t>(std::count(equipState.chips.begin(), equipState.chips.end(), mItemId));
-    return FindEmptySlot(equipState) >= 0 && powerCost > 0 &&
-           GetUsedPower(equipState) + powerCost <= Kimgane::Shared::Items::CHIP_MAX_POWER &&
-           equippedCount < mOwnedQuantity; // 가진 개수보다 많이 꽂을 수 없음
-}
-
 InventoryWindowAction ChipWindowUi::Update(const UiPointerState& pointer, float screenWidthPx, float screenHeightPx,
                                            const InventoryEquipState& equipState, int& clickedSlot) const noexcept
 {
@@ -88,8 +66,10 @@ InventoryWindowAction ChipWindowUi::Update(const UiPointerState& pointer, float 
     {
         return InventoryWindowAction::Cancel;
     }
-    if (InventoryUiDraw::WasButtonClicked(layout.ToScreen(CHIP_CONFIRM_BUTTON_RECT), pointer, CanEquip(equipState)))
+    const int targetSlot = Chip::FindEquipSlot(equipState.chips, mItemId, mOwnedQuantity);
+    if (InventoryUiDraw::WasButtonClicked(layout.ToScreen(CHIP_CONFIRM_BUTTON_RECT), pointer, targetSlot >= 0))
     {
+        clickedSlot = targetSlot;
         return InventoryWindowAction::Confirm;
     }
     return InventoryWindowAction::None;
@@ -121,8 +101,8 @@ void ChipWindowUi::Queue(Dx12Renderer& renderer, const UiPointerState& pointer,
                          ALIGN_RIGHT, ALIGN_MIDDLE);
 
     // 슬롯 3칸: 장착될 칸(빈 칸 중 첫 칸)을 강조
-    const bool canEquip = CanEquip(equipState);
-    const int targetSlot = canEquip ? FindEmptySlot(equipState) : -1;
+    const int targetSlot = Chip::FindEquipSlot(equipState.chips, mItemId, mOwnedQuantity);
+    const bool canEquip = targetSlot >= 0;
     for (int slotIndex = 0; slotIndex < CHIP_SLOT_COUNT; ++slotIndex)
     {
         const DirectX::XMFLOAT4 slotRect = CHIP_SLOT_RECTS[slotIndex];
@@ -137,7 +117,7 @@ void ChipWindowUi::Queue(Dx12Renderer& renderer, const UiPointerState& pointer,
     }
 
     // 전력: "사용 중 / 최대 → 장착 후 / 최대" (장착할 수 없으면 현재 값만)
-    const int usedPower = GetUsedPower(equipState);
+    const int usedPower = Chip::GetUsedPower(equipState.chips);
     const int projectedPower = canEquip ? usedPower + powerCost : usedPower;
     renderer.QueueUiText(CHIP_POWER_LABEL_TEXT, layout.ToScreen(CHIP_POWER_LABEL_RECT), TEXT_COLOR,
                          layout.ToScreenSize(CHIP_TEXT_FONT_SIZE), ALIGN_LEFT, ALIGN_MIDDLE);
@@ -187,15 +167,5 @@ UiPanelLayout ChipWindowUi::BuildLayout(float screenWidthPx, float screenHeightP
     return UiPanelLayout::Centered(CHIP_PANEL_SOURCE_WIDTH_PX, CHIP_PANEL_SOURCE_HEIGHT_PX,
                                    ComputeInventoryPanelScale(screenWidthPx, screenHeightPx), screenWidthPx,
                                    screenHeightPx);
-}
-
-int ChipWindowUi::GetUsedPower(const InventoryEquipState& equipState) noexcept
-{
-    int usedPower = 0;
-    for (const ItemId chipItemId : equipState.chips)
-    {
-        usedPower += Kimgane::Shared::Items::GetItemChipPowerCost(chipItemId);
-    }
-    return usedPower;
 }
 } // namespace Kimgane::Client

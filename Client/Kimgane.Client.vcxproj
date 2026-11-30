@@ -166,6 +166,8 @@
     <ClCompile Include="src\Scene\SettingsOverlayScene.cpp" />
     <ClCompile Include="src\Scene\GameScene.cpp" />
     <ClCompile Include="src\Gameplay\BarrierField.cpp" />
+    <ClCompile Include="src\Gameplay\Chip.cpp" />
+    <ClCompile Include="src\Gameplay\DetectionPulse.cpp" />
     <ClCompile Include="src\Scene\NetworkObjectSync.cpp" />
     <ClCompile Include="src\Scene\PlayerInteraction.cpp" />
     <ClCompile Include="src\Main.cpp" />
@@ -236,6 +238,8 @@
     <ClInclude Include="src\Rendering\SceneRenderConstants.h" />
     <ClInclude Include="src\Rendering\Shader.h" />
     <ClInclude Include="src\Gameplay\BarrierField.h" />
+    <ClInclude Include="src\Gameplay\Chip.h" />
+    <ClInclude Include="src\Gameplay\DetectionPulse.h" />
     <ClInclude Include="src\Rendering\Texture.h" />
     <ClInclude Include="src\Scene\Scene.h" />
     <ClInclude Include="src\Scene\TestSceneSettings.h" />

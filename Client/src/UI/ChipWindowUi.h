@@ -18,11 +18,7 @@ public:
     [[nodiscard]] bool IsOpen() const noexcept { return mIsOpen; }
     [[nodiscard]] Kimgane::Shared::Items::ItemId GetItemId() const noexcept { return mItemId; }
 
-    // 장착될 칸 (빈 슬롯 중 첫 칸). 없으면 -1.
-    [[nodiscard]] static int FindEmptySlot(const InventoryEquipState& equipState) noexcept;
-    [[nodiscard]] bool CanEquip(const InventoryEquipState& equipState) const noexcept;
-
-    // 장착된 칩 칸을 클릭하면 Unequip을 돌려주고 clickedSlot에 그 칸 번호를 넣음
+    // 장착 확인 또는 해제 시 clickedSlot에 대상 슬롯 번호를 기록함.
     [[nodiscard]] InventoryWindowAction Update(const UiPointerState& pointer, float screenWidthPx, float screenHeightPx,
                                                const InventoryEquipState& equipState,
                                                int& clickedSlot) const noexcept;
@@ -30,7 +26,6 @@ public:
 
 private:
     [[nodiscard]] static UiPanelLayout BuildLayout(float screenWidthPx, float screenHeightPx) noexcept;
-    [[nodiscard]] static int GetUsedPower(const InventoryEquipState& equipState) noexcept;
 
     void QueuePowerGauge(Dx12Renderer& renderer, const UiPanelLayout& layout, int usedPower, int projectedPower) const;
 
