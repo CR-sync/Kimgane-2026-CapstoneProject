@@ -170,6 +170,11 @@ void Dx12Renderer::SetCrosshairVisible(bool visible) noexcept
     mCrosshairVisible = visible;
 }
 
+void Dx12Renderer::SetDamageVignetteOpacity(float opacity) noexcept
+{
+    mDamageVignetteOpacity = std::clamp(opacity, 0.0F, 1.0F);
+}
+
 void Dx12Renderer::QueueUiFillRect(const DirectX::XMFLOAT4& rectPx, const DirectX::XMFLOAT4& colorLinear)
 {
     UiDrawCommand command;
@@ -234,6 +239,7 @@ void Dx12Renderer::BeginFrame()
     mTextDrawCommands.clear();
     mHealthBarDrawCommands.clear();
     mUiDrawCommands.clear();
+    mDamageVignetteOpacity = 0.0F;
 
     ThrowIfFailed(mCommandAllocators[mFrameIndex]->Reset());
     ThrowIfFailed(mCommandList->Reset(mCommandAllocators[mFrameIndex].Get(), mPipelineState.Get()));
@@ -1322,12 +1328,13 @@ void Dx12Renderer::DrawTextOverlay()
 
     HRESULT drawResult = S_OK;
     if (!mTextDrawCommands.empty() || !mHealthBarDrawCommands.empty() || !mUiDrawCommands.empty() ||
-        mCrosshairVisible)
+        mCrosshairVisible || mDamageVignetteOpacity > 0.0F)
     {
         mD2dContext->SetTarget(mD2dRenderTargets[mFrameIndex].Get());
         mD2dContext->BeginDraw();
         mD2dContext->SetTransform(D2D1::Matrix3x2F::Identity());
 
+        DrawDamageVignette();
         DrawHealthBars();
 
         for (const TextDrawCommand& command : mTextDrawCommands)
@@ -1432,6 +1439,41 @@ void Dx12Renderer::DrawUiCommands()
             break;
         }
     }
+}
+
+void Dx12Renderer::DrawDamageVignette()
+{
+    if (mDamageVignetteOpacity <= 0.0F)
+    {
+        return;
+    }
+
+    const float widthPx = GetUiWidthPx();
+    const float heightPx = GetUiHeightPx();
+    const auto center = D2D1::Point2F(widthPx * 0.5F, heightPx * 0.5F);
+    constexpr float RADIUS_RATIO = 0.57F;
+    if (!mDamageVignetteBrush)
+    {
+        // 투명한 중앙에서 가장자리로 갈수록 붉은 피격 색이 드러납니다.
+        const D2D1_GRADIENT_STOP stops[] = {
+            {0.0F, D2D1::ColorF(0.74F, 0.025F, 0.035F, 0.0F)},
+            {0.62F, D2D1::ColorF(0.74F, 0.025F, 0.035F, 0.0F)},
+            {0.87F, D2D1::ColorF(0.74F, 0.025F, 0.035F, 0.40F)},
+            {1.0F, D2D1::ColorF(0.52F, 0.012F, 0.024F, 0.76F)},
+        };
+        ComPtr<ID2D1GradientStopCollection> gradient;
+        ThrowIfFailed(mD2dContext->CreateGradientStopCollection(stops, _countof(stops), gradient.GetAddressOf()));
+        const auto properties = D2D1::RadialGradientBrushProperties(
+            center, D2D1::Point2F(), widthPx * RADIUS_RATIO, heightPx * RADIUS_RATIO);
+        ThrowIfFailed(mD2dContext->CreateRadialGradientBrush(properties, gradient.Get(),
+                                                           mDamageVignetteBrush.GetAddressOf()));
+    }
+
+    mDamageVignetteBrush->SetCenter(center);
+    mDamageVignetteBrush->SetRadiusX(widthPx * RADIUS_RATIO);
+    mDamageVignetteBrush->SetRadiusY(heightPx * RADIUS_RATIO);
+    mDamageVignetteBrush->SetOpacity(mDamageVignetteOpacity);
+    mD2dContext->FillRectangle(D2D1::RectF(0.0F, 0.0F, widthPx, heightPx), mDamageVignetteBrush.Get());
 }
 
 void Dx12Renderer::DrawCrosshair()

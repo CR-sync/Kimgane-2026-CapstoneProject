@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PlayerHitFeedback.h"
 #include "PlayerHudSettings.h"
 
 #include <array>
@@ -22,6 +23,7 @@ struct PlayerHudState
 {
     int currentHp = 0;
     int maxHp = 0;
+    PlayerHitFeedbackView hitFeedback;
     float mutationRatio = 0.0F; // 0.0(정상) ~ 1.0(완전 변이)
     float moveSpeedMps = 0.0F;
     int selectedQuickSlotIndex = PlayerHudSettings::NO_SELECTED_QUICK_SLOT; // 0~4, 선택 없음이면 -1

@@ -14,6 +14,7 @@ inline constexpr int MENU_DOWN_VIRTUAL_KEY = 0x28;
 inline constexpr int CONFIRM_VIRTUAL_KEY = 0x0D;
 inline constexpr int CANCEL_VIRTUAL_KEY = 0x1B;
 inline constexpr int COLLIDER_DEBUG_TOGGLE_VIRTUAL_KEY = 'B';
+inline constexpr int DEBUG_DAMAGE_PLAYER_VIRTUAL_KEY = 'H';
 inline constexpr int INTERACT_VIRTUAL_KEY = 'F';
 inline constexpr int USE_BARRIER_CHIP_VIRTUAL_KEY = 'E';
 inline constexpr int USE_SCAN_CHIP_VIRTUAL_KEY = 'Q';

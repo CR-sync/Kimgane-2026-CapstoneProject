@@ -31,6 +31,7 @@ namespace SharedPhysics = Kimgane::Shared::Physics;
 namespace MapSettings = Kimgane::Shared::World::TestMapSettings;
 namespace Raycast = SharedPhysics::RaycastQueries;
 using Kimgane::Shared::Items::ItemId;
+constexpr int PLAYER_TEST_DAMAGE = 20;
 constexpr int LOCAL_PULSE_TARGET_ID = -2;
 constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
 
@@ -129,6 +130,7 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     playerMaterial.SetSurface(0.0F, 0.42F);
     localPlayer.SetNetworkInputEnabled(UsesNetworkInput());
     mLocalPlayer = &localPlayer;
+    mPlayerHitFeedback.Reset(localPlayer.GetHpRatio());
     // 캐릭터 입력/중력/적분/충돌은 서버와 같은 Shared Step에서 처리함.
     auto spawnState = SharedPhysics::MakePlayerMovementState(MapSettings::PLAYER_SPAWN_POSITION_M);
     SharedPhysics::ResolveCharacterContactsInWorld(spawnState, MapSettings::LOCAL_PLAYER_COLLIDER_ID,
@@ -240,6 +242,12 @@ void GameScene::Update(float deltaTimeSec)
 
 void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
 {
+    mPlayerHitFeedback.Update(deltaTimeSec);
+    if (mInputManager != nullptr && mInputManager->WasKeyPressed(InputKey::DebugDamagePlayer))
+    {
+        ApplyLocalPlayerDamage(PLAYER_TEST_DAMAGE);
+    }
+
     if (mLocalPlayer != nullptr)
     {
         mLocalPlayer->DecayRenderCorrection(physicsElapsedTimeSec);
@@ -470,13 +478,19 @@ void GameScene::FireLocalBarrierTestShot()
     mBarrierTestResultRemainingSec = TEST_SHOT_RESULT_SECONDS;
 }
 
+void GameScene::ApplyLocalPlayerDamage(int damage) noexcept
+{
+    if (mLocalPlayer != nullptr && mLocalPlayer->IsActive() && mLocalPlayer->ApplyDamage(damage))
+    {
+        mPlayerHitFeedback.OnDamage(mLocalPlayer->GetHpRatio());
+    }
+}
+
 PlayerHudState GameScene::BuildPlayerHudState() const
 {
     PlayerHudState state;
 
-    // TODO: 서버가 플레이어 HP를 보내주면 그 값으로 교체 (현재 패킷에 없음)
-    state.maxHp = PlayerHudSettings::PLACEHOLDER_MAX_HP;
-    state.currentHp = PlayerHudSettings::PLACEHOLDER_CURRENT_HP;
+    state.hitFeedback = mPlayerHitFeedback.GetView();
     if (mNetworkManager != nullptr)
     {
         if (const auto* myState = mNetworkManager->FindObject(mNetworkManager->GetMyPlayerId()))
@@ -505,6 +519,8 @@ PlayerHudState GameScene::BuildPlayerHudState() const
 
     if (mLocalPlayer != nullptr)
     {
+        state.currentHp = mLocalPlayer->GetCurrentHp();
+        state.maxHp = mLocalPlayer->GetMaxHp();
         state.moveSpeedMps = mLocalPlayer->GetMoveSpeedMps();
     }
 

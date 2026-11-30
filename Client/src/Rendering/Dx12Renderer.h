@@ -63,6 +63,7 @@ public:
     void SetViewProjection(const DirectX::XMFLOAT4X4& viewProjection) noexcept;
     void SetCameraPositionM(const DirectX::XMFLOAT3& cameraPositionM) noexcept;
     void SetCrosshairVisible(bool visible) noexcept;
+    void SetDamageVignetteOpacity(float opacity) noexcept;
     void Render(const Scene& scene);
     void BeginFrame();
     void RenderSkybox(const Camera& camera, D3D12_GPU_DESCRIPTOR_HANDLE cubeTexture);
@@ -180,6 +181,7 @@ private:
     [[nodiscard]] ID2D1Bitmap1* FindOrLoadUiBitmap(const std::wstring& imagePath);
     [[nodiscard]] Microsoft::WRL::ComPtr<ID2D1Bitmap1> LoadUiBitmap(const std::wstring& imagePath) const;
     void DrawCrosshair();
+    void DrawDamageVignette();
     void TransitionCurrentBackBufferToPresent();
     void ExecuteCurrentCommandList();
     void MoveToNextFrame();
@@ -198,6 +200,7 @@ private:
     DirectX::XMFLOAT4X4 mViewProjection = {};
     DirectX::XMFLOAT3 mCameraPositionM = {0.0F, 0.0F, 0.0F};
     bool mCrosshairVisible = false;
+    float mDamageVignetteOpacity = 0.0F;
     std::array<UINT64, FRAME_COUNT> mFenceValues = {};
     std::vector<TextDrawCommand> mTextDrawCommands;
     std::vector<HealthBarDrawCommand> mHealthBarDrawCommands;
@@ -207,6 +210,7 @@ private:
     // (글자 크기, 가로 정렬, 세로 정렬)별 글꼴 서식 캐시. 글자를 그릴 때마다 새로 만들지 않도록 재사용함.
     std::map<std::tuple<float, int, int>, Microsoft::WRL::ComPtr<IDWriteTextFormat>> mTextFormats;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> mTextBrush;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> mDamageVignetteBrush;
     std::wstring mUiFontFamilyName = L"Malgun Gothic";
 
     Microsoft::WRL::ComPtr<IDXGIFactory4> mFactory;

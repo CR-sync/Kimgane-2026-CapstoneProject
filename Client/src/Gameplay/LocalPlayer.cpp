@@ -98,6 +98,22 @@ float LocalPlayer::GetMoveSpeedMps() const noexcept
     return mMoveSpeedMps;
 }
 
+bool LocalPlayer::ApplyDamage(int damage) noexcept
+{
+    if (damage <= 0 || mCurrentHp == 0)
+    {
+        return false;
+    }
+
+    mCurrentHp -= std::min(damage, mCurrentHp);
+    return true;
+}
+
+float LocalPlayer::GetHpRatio() const noexcept
+{
+    return static_cast<float>(mCurrentHp) / static_cast<float>(GetMaxHp());
+}
+
 void LocalPlayer::ResetMovementState(const SharedPhysics::RigidbodyState& state) noexcept
 {
     mMovementState = state;

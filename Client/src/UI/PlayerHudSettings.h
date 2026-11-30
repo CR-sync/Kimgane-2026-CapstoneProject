@@ -34,6 +34,7 @@ inline constexpr wchar_t STATUS_SPEED_ICON_PATH[] = L"Assets/Textures/UI/HUD/sta
 // HP바
 inline constexpr float HP_BAR_HEIGHT_PX = 20.0F;
 inline const DirectX::XMFLOAT4 HP_BAR_FILL_COLOR = {0.82F, 0.12F, 0.12F, 0.95F};
+inline const DirectX::XMFLOAT4 HP_BAR_GHOST_COLOR = {1.0F, 0.60F, 0.28F, 0.88F};
 
 // 변이바 (아이콘 색에 맞춘 보라)
 inline constexpr float MUTATION_BAR_HEIGHT_PX = 14.0F;
@@ -43,10 +44,6 @@ inline const DirectX::XMFLOAT4 MUTATION_BAR_FILL_COLOR = {0.62F, 0.22F, 0.88F, 0
 
 // 이동속도 글자 (아이콘 색에 맞춘 청록)
 inline const DirectX::XMFLOAT4 SPEED_TEXT_COLOR = {0.45F, 0.95F, 1.0F, 1.0F};
-
-// 서버가 아직 플레이어 HP를 보내지 않아서 쓰는 임시 값. 서버 연동 시 제거.
-inline constexpr int PLACEHOLDER_MAX_HP = 100;
-inline constexpr int PLACEHOLDER_CURRENT_HP = 100;
 
 // ---------------------------------------------------------------------------
 // 가운데 아래 퀵슬롯
