@@ -93,6 +93,14 @@ inline constexpr wchar_t INTERACTION_PROMPT_OPEN_ITEM_BOX_TEXT[] = L"[F] 상자 
         return L"Assets/Textures/UI/Inventory/armor.png";
     case ItemId::PuriSyringe:
         return L"Assets/Textures/UI/Inventory/purification-syringe.png";
+    case ItemId::Helmet:
+        return L"Assets/Textures/UI/Inventory/helmet.png";
+    case ItemId::LowerBodyArmor:
+        return L"Assets/Textures/UI/Inventory/lower-body-armor.png";
+    case ItemId::AssaultRifle:
+        return L"Assets/Textures/UI/Inventory/assault-rifle.png";
+    case ItemId::DetectionChip:
+        return L"Assets/Textures/UI/Inventory/enemy-detection-chip-purple.png";
     default:
         return nullptr;
     }

@@ -343,6 +343,9 @@ InventoryUiState GameScene::BuildInventoryUiState() const
         state.items.push_back(
             {itemId, PlayerHudSettings::GetItemIconPath(itemId), mNetworkManager->GetItemQuantity(itemId)});
     }
+    // 장착 상태는 서버가 확정해서 보낸 값(S2C_INVENTORY_STATE)을 그대로 보여줌
+    state.equipState.equipment = mNetworkManager->GetEquipment();
+    state.equipState.chips = mNetworkManager->GetChips();
     return state;
 }
 
