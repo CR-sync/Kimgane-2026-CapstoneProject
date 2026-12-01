@@ -84,7 +84,8 @@ public:
     // 서버 위치 수신. 내 캐릭터면 예측 위치를 보정하고, 아니면 NetworkObjectSync에 넘김.
     void UpdateNetworkPlayerPosition(int playerId, const DirectX::XMFLOAT3& positionM, float yaw);
     void RemoveNetworkPlayer(int playerId);
-    void ShowDamageNumber(int targetId, int damage, const DirectX::XMFLOAT3& targetPositionM);
+    void ShowDamageNumber(int targetId, int damage, const DirectX::XMFLOAT3& targetPositionM,
+                          DamageNumberKind kind = DamageNumberKind::Normal);
     // 집과의 접촉을 조회해 로그 판정에 사용합니다. 이동 보정이나 충돌 이벤트 전달은 하지 않습니다.
     [[nodiscard]] std::vector<Kimgane::Shared::Physics::ContactInfo> CheckLocalPlayerHouseCollision();
 
@@ -103,6 +104,9 @@ private:
     [[nodiscard]] float GetBarrierYawRad() const noexcept;
     [[nodiscard]] BarrierFieldView GetBarrierFieldView() const noexcept;
     void FireLocalBarrierTestShot();
+    void BuildEnemyHitTest(const PlayerAppearance& appearance);
+    void UpdateEnemyHitTest();
+    void QueueDamageNumber(int damage, const DirectX::XMFLOAT3& positionM, DamageNumberKind kind);
     // 정화기 모델 배치. 충돌은 mMapCollision.Load()가 Shared 값으로 등록함.
     void CreatePurifier(std::shared_ptr<Mesh> mesh, D3D12_GPU_DESCRIPTOR_HANDLE textureGpuHandle);
     // 서버가 보낸 내 변이 수치로 이동속도 배율과 외형을 맞춤.
@@ -129,6 +133,7 @@ private:
     const GameObject* mDetectionTestTarget = nullptr;
     bool mIsLocalPlayerCollidingWithHouse = false; // 집 접촉 로그를 처음 닿을 때만 찍기 위한 상태
     LocalPlayer* mLocalPlayer = nullptr;
+    RemotePlayer* mEnemyHitTestTarget = nullptr;
     PlayerHitFeedback mPlayerHitFeedback;
     Kimgane::Shared::Physics::FixedStepClock mPhysicsClock;
     std::unique_ptr<SpringArmCamera> mGameplayCamera;

@@ -42,6 +42,8 @@ enum class InputKey : std::size_t
     ToggleInventory,
     UiClick,
     DebugDamagePlayer,
+    DebugDamageEnemy,
+    DebugHeadshotEnemy,
     Count
 };
 
@@ -86,7 +88,7 @@ private:
     void ClearGameplayKeys() noexcept;
 
     static constexpr std::size_t KEY_COUNT = static_cast<std::size_t>(InputKey::Count);
-    static constexpr std::size_t GAMEPLAY_KEY_COUNT = 16;
+    static constexpr std::size_t GAMEPLAY_KEY_COUNT = 18;
     static const std::array<InputKey, GAMEPLAY_KEY_COUNT> GAMEPLAY_KEYS;
     
     std::array<bool, KEY_COUNT> mCurrentKeys = {};

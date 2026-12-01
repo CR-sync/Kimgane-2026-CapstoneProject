@@ -42,8 +42,8 @@ Npc::Npc(std::string name, const DirectX::XMFLOAT3& spawnPositionM, float visual
     : GameObject(std::move(name)),
       mTargetPositionM(spawnPositionM),
       mVisualMoveSpeedMps(std::max(visualMoveSpeedMps, 0.0F)),
-      mHealthBar(TestSceneSettings::NPC_HEALTH_BAR_HEIGHT_OFFSET_M,
-                 TestSceneSettings::NPC_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M)
+      mHealthBar(TestSceneSettings::CHARACTER_HEALTH_BAR_HEIGHT_OFFSET_M,
+                 TestSceneSettings::CHARACTER_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M)
 {
     GetTransform().SetPositionM(spawnPositionM);
 }
@@ -57,6 +57,7 @@ void Npc::Update(float deltaTimeSec)
 
     GetTransform().SetPositionM(
         MoveTowards(GetTransform().GetPositionM(), mTargetPositionM, mVisualMoveSpeedMps * deltaTimeSec));
+    mHealthBar.Update(deltaTimeSec);
     GameObject::Update(deltaTimeSec);
 }
 

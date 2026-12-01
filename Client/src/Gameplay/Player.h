@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Core/GameObject.h"
+#include "../UI/WorldHealthBar.h"
 
 #include <memory>
 #include <string>
@@ -33,6 +34,12 @@ private:
 class RemotePlayer final : public Player
 {
 public:
-    using Player::Player;
+    RemotePlayer(std::string name, PlayerAppearance appearance);
+    void Update(float deltaTimeSec) override;
+    [[nodiscard]] WorldHealthBar& GetHealthBar() noexcept { return mHealthBar; }
+    [[nodiscard]] const WorldHealthBar& GetHealthBar() const noexcept { return mHealthBar; }
+
+private:
+    WorldHealthBar mHealthBar;
 };
 } // namespace Kimgane::Client

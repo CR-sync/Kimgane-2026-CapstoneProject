@@ -122,6 +122,18 @@ void NetworkObjectSync::CollectRemoteBarrierViews(std::vector<BarrierFieldView>&
     }
 }
 
+void NetworkObjectSync::CollectRemoteHealthBarViews(std::vector<WorldHealthBarView>& views) const
+{
+    for (const auto& entry : mRemotePlayers)
+    {
+        const auto& player = *entry.second.object;
+        if (player.IsActive() && player.GetHealthBar().HasHealth())
+        {
+            views.push_back({player.GetTransform().GetPositionM(), &player.GetHealthBar()});
+        }
+    }
+}
+
 bool NetworkObjectSync::IsNpc(int objectId) const noexcept
 {
     const ObjectState* state = mNetworkManager != nullptr ? mNetworkManager->FindObject(objectId) : nullptr;
@@ -134,20 +146,26 @@ const Npc* NetworkObjectSync::FindNpc(int objectId) const noexcept
     return npc != mNpcs.end() ? npc->second : nullptr;
 }
 
+const GameObject* NetworkObjectSync::FindCharacter(int objectId) const noexcept
+{
+    if (const auto* npc = FindNpc(objectId))
+    {
+        return npc;
+    }
+    const auto player = mRemotePlayers.find(objectId);
+    return player != mRemotePlayers.end() ? player->second.object : nullptr;
+}
+
 const GameObject* NetworkObjectSync::FindDetectionTarget(int objectId) const noexcept
 {
     const auto* state = mNetworkManager != nullptr ? mNetworkManager->FindObject(objectId) : nullptr;
-    if (state == nullptr || !state->mIsActive)
-        return nullptr;
-
-    if (state->mType == ObjectType::Npc)
-        return state->mCurrentHp > 0 ? FindNpc(objectId) : nullptr;
-    if (state->mType == ObjectType::Player)
+    if (state == nullptr || !state->mIsActive ||
+        (state->mType != ObjectType::Npc && state->mType != ObjectType::Player) ||
+        (state->mType == ObjectType::Npc && state->mCurrentHp <= 0))
     {
-        const auto player = mRemotePlayers.find(objectId);
-        return player != mRemotePlayers.end() ? player->second.object : nullptr;
+        return nullptr;
     }
-    return nullptr;
+    return FindCharacter(objectId);
 }
 
 const std::unordered_map<int, Npc*>& NetworkObjectSync::GetNpcs() const noexcept
@@ -172,6 +190,7 @@ void NetworkObjectSync::CreateNetworkObject(int objectId, const DirectX::XMFLOAT
         Npc& npc = mScene->CreateObject<Npc>("NPC " + std::to_string(objectId), positionM,
                                              TestSceneSettings::NPC_VISUAL_MOVE_SPEED_MPS);
         npc.SetYawRad(yawRad);
+        npc.GetHealthBar().SetHp(mNetworkManager->GetCurrentHp(objectId), mNetworkManager->GetMaxHp(objectId));
         npc.SetMesh(mAssets.npcMesh);
         Material& material = npc.GetMaterial();
         material.SetBaseColorLinear(TestSceneSettings::NPC_MODEL_BASE_COLOR_LINEAR);
@@ -187,6 +206,7 @@ void NetworkObjectSync::CreateNetworkObject(int objectId, const DirectX::XMFLOAT
         mScene->CreateObject<RemotePlayer>("Network Player " + std::to_string(objectId), mAssets.playerAppearance);
     remotePlayer.GetTransform().SetPositionM(positionM);
     remotePlayer.SetYawRad(yawRad);
+    remotePlayer.GetHealthBar().SetHp(mNetworkManager->GetCurrentHp(objectId), mNetworkManager->GetMaxHp(objectId));
     Material& material = remotePlayer.GetMaterial();
     material.SetBaseColorLinear(TestSceneSettings::NETWORK_PLAYER_BASE_COLOR_LINEAR);
     material.SetSurface(0.0F, 0.48F);
@@ -239,6 +259,11 @@ void NetworkObjectSync::RefreshHealthBars()
         {
             npc->GetHealthBar().SetHp(mNetworkManager->GetCurrentHp(npcId), mNetworkManager->GetMaxHp(npcId));
         }
+    }
+    for (const auto& [playerId, player] : mRemotePlayers)
+    {
+        player.object->GetHealthBar().SetHp(mNetworkManager->GetCurrentHp(playerId),
+                                          mNetworkManager->GetMaxHp(playerId));
     }
 }
 

@@ -32,6 +32,9 @@ namespace MapSettings = Kimgane::Shared::World::TestMapSettings;
 namespace Raycast = SharedPhysics::RaycastQueries;
 using Kimgane::Shared::Items::ItemId;
 constexpr int PLAYER_TEST_DAMAGE = 20;
+constexpr int ENEMY_TEST_MAX_HP = 100;
+constexpr int ENEMY_TEST_BODY_DAMAGE = 10;
+constexpr int ENEMY_TEST_HEADSHOT_DAMAGE = 20;
 constexpr int LOCAL_PULSE_TARGET_ID = -2;
 constexpr SharedPhysics::ObjectId LOCAL_PULSE_WALL_ID = -4;
 
@@ -71,6 +74,7 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     }
     mDetectionPulse.Reset();
     mDetectionTestTarget = nullptr;
+    mEnemyHitTestTarget = nullptr;
     Clear();
     mColliderDebugDraw.Initialize(device, terrainHeightMap, ToXMFloat3(MapSettings::TERRAIN_POSITION_M));
     mNetworkManager = &networkManager;
@@ -102,6 +106,7 @@ void GameScene::Build(std::shared_ptr<Mesh> cubeMesh,
     if (!UsesNetworkInput())
     {
         BuildDetectionPulseTest(cubeMesh, networkObjectAssets);
+        BuildEnemyHitTest(playerAppearance);
     }
     mNetworkObjects.Reset(*this, networkManager, mMapCollision.GetWorld(), std::move(networkObjectAssets));
     mInteraction.Reset(inputManager, networkManager, mMapCollision, mNetworkObjects);
@@ -303,6 +308,7 @@ void GameScene::Update(float deltaTimeSec, double physicsElapsedTimeSec)
     mInteraction.HandleActions(mLocalPlayer, GetGameplayCamera(), !fireBarrierTestShot);
     RefreshLocalPlayerMutationAppearance();
     mNetworkObjects.Update();
+    UpdateEnemyHitTest();
     if (const auto* camera = GetGameplayCamera()) mEnvironment.UpdateLod(camera->GetEyeM());
 }
 
@@ -319,6 +325,12 @@ void GameScene::CollectWorldHealthBars(std::vector<WorldHealthBarView>& outHealt
         {
             outHealthBars.push_back({npc->GetTransform().GetPositionM(), &npc->GetHealthBar()});
         }
+    }
+    mNetworkObjects.CollectRemoteHealthBarViews(outHealthBars);
+    if (mEnemyHitTestTarget != nullptr)
+    {
+        outHealthBars.push_back({mEnemyHitTestTarget->GetTransform().GetPositionM(),
+                                 &mEnemyHitTestTarget->GetHealthBar()});
     }
 }
 
@@ -756,20 +768,68 @@ void GameScene::RemoveNetworkPlayer(int playerId)
     mNetworkObjects.Remove(playerId);
 }
 
-void GameScene::ShowDamageNumber(int targetId, int damage, const DirectX::XMFLOAT3& targetPositionM)
+void GameScene::BuildEnemyHitTest(const PlayerAppearance& appearance)
 {
-    if (damage <= 0 || !mNetworkObjects.IsNpc(targetId))
+    // 로컬 테스트 벽 오른쪽에 적 플레이어 피격 표시를 확인할 대상을 둡니다.
+    auto position = MapSettings::PLAYER_SPAWN_POSITION_M;
+    position.x += 2.5F;
+    position.z += 4.5F;
+    SharedPhysics::TerrainSample sample{};
+    if (mMapCollision.GetTerrainSampler().SampleHeightAtWorld(position, sample))
+    {
+        position.y = sample.heightM;
+    }
+
+    auto& target = CreateObject<RemotePlayer>("Enemy Hit Test Player", appearance);
+    target.GetTransform().SetPositionM(ToXMFloat3(position));
+    target.SetYawRad(CameraSettings::PI);
+    target.GetHealthBar().SetHp(ENEMY_TEST_MAX_HP, ENEMY_TEST_MAX_HP);
+    mEnemyHitTestTarget = &target;
+}
+
+void GameScene::UpdateEnemyHitTest()
+{
+    if (mEnemyHitTestTarget == nullptr || mInputManager == nullptr)
     {
         return;
     }
 
-    // 서버 위치보다 화면에 보이는 보간 위치를 우선. 제거 전에 호출하므로 처치 피격도 동일.
-    DirectX::XMFLOAT3 displayPositionM = targetPositionM;
-    if (const Npc* target = mNetworkObjects.FindNpc(targetId); target != nullptr && target->IsActive())
+    const bool headshot = mInputManager->WasKeyPressed(InputKey::DebugHeadshotEnemy);
+    if (!headshot && !mInputManager->WasKeyPressed(InputKey::DebugDamageEnemy))
     {
-        displayPositionM = target->GetTransform().GetPositionM();
+        return;
     }
 
+    auto& healthBar = mEnemyHitTestTarget->GetHealthBar();
+    if (healthBar.GetCurrentHp() == 0)
+    {
+        healthBar.SetHp(ENEMY_TEST_MAX_HP, ENEMY_TEST_MAX_HP);
+    }
+
+    const int requestedDamage = headshot ? ENEMY_TEST_HEADSHOT_DAMAGE : ENEMY_TEST_BODY_DAMAGE;
+    const int damage = std::min(healthBar.GetCurrentHp(), requestedDamage);
+    healthBar.SetHp(healthBar.GetCurrentHp() - damage, ENEMY_TEST_MAX_HP);
+    QueueDamageNumber(damage, mEnemyHitTestTarget->GetTransform().GetPositionM(),
+                      headshot ? DamageNumberKind::Headshot : DamageNumberKind::Normal);
+}
+
+void GameScene::ShowDamageNumber(int targetId, int damage, const DirectX::XMFLOAT3& targetPositionM,
+                                 DamageNumberKind kind)
+{
+    if (damage <= 0)
+    {
+        return;
+    }
+
+    // 네트워크 제거 전에 표시 중인 캐릭터 위치를 구합니다. 오브젝트가 없으면 수신 위치를 사용합니다.
+    const auto* target = mNetworkObjects.FindCharacter(targetId);
+    const auto& positionM = target != nullptr && target->IsActive() ? target->GetTransform().GetPositionM()
+                                                                     : targetPositionM;
+    QueueDamageNumber(damage, positionM, kind);
+}
+
+void GameScene::QueueDamageNumber(int damage, const DirectX::XMFLOAT3& positionM, DamageNumberKind kind)
+{
     // 끝난 숫자를 재사용하고, 없으면 한도까지 새로 만들고, 한도에 닿았으면 가장 오래된 숫자를 재사용함.
     DamageNumber* damageNumber = nullptr;
     for (DamageNumber& candidate : mDamageNumbers)
@@ -783,8 +843,8 @@ void GameScene::ShowDamageNumber(int targetId, int damage, const DirectX::XMFLOA
     if (damageNumber == nullptr && mDamageNumbers.size() < RenderSettings::MAX_DAMAGE_NUMBER_COUNT)
     {
         damageNumber = &mDamageNumbers.emplace_back(
-            TestSceneSettings::NPC_HEALTH_BAR_HEIGHT_OFFSET_M + RenderSettings::DAMAGE_NUMBER_HEIGHT_GAP_M,
-            TestSceneSettings::NPC_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M);
+            TestSceneSettings::CHARACTER_HEALTH_BAR_HEIGHT_OFFSET_M + RenderSettings::DAMAGE_NUMBER_HEIGHT_GAP_M,
+            TestSceneSettings::CHARACTER_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M);
     }
     if (damageNumber == nullptr)
     {
@@ -799,7 +859,7 @@ void GameScene::ShowDamageNumber(int targetId, int damage, const DirectX::XMFLOA
     const float horizontalOffsetPx = (static_cast<float>(mNextDamageNumberLane) - laneCenter) *
                                      RenderSettings::DAMAGE_NUMBER_HORIZONTAL_SPACING_PX;
     mNextDamageNumberLane = (mNextDamageNumberLane + 1) % RenderSettings::DAMAGE_NUMBER_LANE_COUNT;
-    damageNumber->Show(damage, displayPositionM, horizontalOffsetPx);
+    damageNumber->Show(damage, positionM, horizontalOffsetPx, kind);
 }
 
 void GameScene::CreatePurifier(std::shared_ptr<Mesh> mesh, D3D12_GPU_DESCRIPTOR_HANDLE textureGpuHandle)

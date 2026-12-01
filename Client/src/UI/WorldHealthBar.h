@@ -1,5 +1,7 @@
 #pragma once
 
+#include "HealthBarTween.h"
+
 #include <DirectXMath.h>
 
 #include <algorithm>
@@ -18,9 +20,35 @@ public:
 
     void SetHp(int currentHp, int maxHp) noexcept
     {
+        maxHp = std::max(0, maxHp);
+        currentHp = std::clamp(currentHp, 0, maxHp);
+        if (currentHp == mCurrentHp && maxHp == mMaxHp)
+        {
+            return;
+        }
+
+        const float ratio = maxHp > 0 ? static_cast<float>(currentHp) / static_cast<float>(maxHp) : 0.0F;
+        if (maxHp == mMaxHp && currentHp < mCurrentHp)
+        {
+            mTween.OnDamage(ratio);
+        }
+        else
+        {
+            mTween.Reset(ratio);
+        }
+
         mCurrentHp = currentHp;
         mMaxHp = maxHp;
     }
+
+    void Update(float deltaTimeSec) noexcept
+    {
+        mTween.Update(deltaTimeSec);
+    }
+
+    [[nodiscard]] bool HasHealth() const noexcept { return mMaxHp > 0; }
+    [[nodiscard]] int GetCurrentHp() const noexcept { return mCurrentHp; }
+    [[nodiscard]] HealthBarRatios GetRatios() const noexcept { return mTween.GetRatios(); }
 
     [[nodiscard]] float GetDisplayHeightOffsetM() const noexcept
     {
@@ -32,20 +60,12 @@ public:
         return mVisibilityHeightOffsetM;
     }
 
-    [[nodiscard]] float GetHpRatio() const noexcept
-    {
-        if (mMaxHp <= 0)
-        {
-            return 0.0F;
-        }
-        return std::clamp(static_cast<float>(mCurrentHp) / static_cast<float>(mMaxHp), 0.0F, 1.0F);
-    }
-
 private:
     float mDisplayHeightOffsetM = 0.0F;
     float mVisibilityHeightOffsetM = 0.0F;
     int mCurrentHp = 0;
     int mMaxHp = 0;
+    HealthBarTween mTween;
 };
 
 // 렌더러에 넘기는 체력바 한 개: 주인 발 위치 + 체력바 데이터.

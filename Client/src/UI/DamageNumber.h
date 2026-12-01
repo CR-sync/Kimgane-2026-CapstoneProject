@@ -9,6 +9,12 @@
 
 namespace Kimgane::Client
 {
+enum class DamageNumberKind
+{
+    Normal,
+    Headshot
+};
+
 // 피격 위치 위로 떠오르며 사라지는 데미지 숫자. GameScene이 고정 개수 풀로 재사용함.
 class DamageNumber final
 {
@@ -19,8 +25,9 @@ public:
     }
 
     // 새 숫자로 다시 띄움. horizontalOffsetPx는 여러 숫자가 겹치지 않게 좌우로 벌리는 값.
-    void Show(int damage, const DirectX::XMFLOAT3& footPositionM, float horizontalOffsetPx)
+    void Show(int damage, const DirectX::XMFLOAT3& footPositionM, float horizontalOffsetPx, DamageNumberKind kind)
     {
+        mKind = kind;
         mText = std::to_wstring(damage);
         mFootPositionM = footPositionM;
         mElapsedTimeSec = 0.0F;
@@ -40,6 +47,8 @@ public:
             mActive = false;
         }
     }
+
+    [[nodiscard]] DamageNumberKind GetKind() const noexcept { return mKind; }
 
     [[nodiscard]] bool IsActive() const noexcept
     {
@@ -87,6 +96,7 @@ public:
 
 private:
     std::wstring mText;
+    DamageNumberKind mKind = DamageNumberKind::Normal;
     DirectX::XMFLOAT3 mFootPositionM = {};
     float mElapsedTimeSec = 0.0F;
     float mHorizontalOffsetPx = 0.0F;
