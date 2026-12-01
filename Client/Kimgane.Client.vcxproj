@@ -138,6 +138,7 @@
     <ClCompile Include="src\UI\EquipmentWindowUi.cpp" />
     <ClCompile Include="src\UI\InventoryUi.cpp" />
     <ClCompile Include="src\UI\InventoryUiCommon.cpp" />
+    <ClCompile Include="src\UI\HealthBarTween.cpp" />
     <ClCompile Include="src\UI\PlayerHitFeedback.cpp" />
     <ClCompile Include="src\UI\PlayerHud.cpp" />
     <ClCompile Include="src\Input\InputManager.cpp" />
@@ -221,6 +222,7 @@
     <ClInclude Include="src\UI\InventoryUi.h" />
     <ClInclude Include="src\UI\InventoryUiCommon.h" />
     <ClInclude Include="src\UI\InventoryUiSettings.h" />
+    <ClInclude Include="src\UI\HealthBarTween.h" />
     <ClInclude Include="src\UI\PlayerHitFeedback.h" />
     <ClInclude Include="src\UI\PlayerHud.h" />
     <ClInclude Include="src\UI\PlayerHudSettings.h" />

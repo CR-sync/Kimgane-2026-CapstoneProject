@@ -33,4 +33,16 @@ void Player::ApplyMutationAppearance(float mutation)
     GetMaterial().SetTextureGpuHandle(isMutated ? mAppearance.mutationTextureGpuHandle
                                                 : mAppearance.normalTextureGpuHandle);
 }
+RemotePlayer::RemotePlayer(std::string name, PlayerAppearance appearance)
+    : Player(std::move(name), std::move(appearance)),
+      mHealthBar(TestSceneSettings::CHARACTER_HEALTH_BAR_HEIGHT_OFFSET_M,
+                 TestSceneSettings::CHARACTER_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M)
+{
+}
+
+void RemotePlayer::Update(float deltaTimeSec)
+{
+    Player::Update(deltaTimeSec);
+    mHealthBar.Update(deltaTimeSec);
+}
 } // namespace Kimgane::Client

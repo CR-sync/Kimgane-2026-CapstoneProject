@@ -29,8 +29,8 @@ inline constexpr float MUTATION_APPEARANCE_THRESHOLD = 40.0F;
 inline constexpr wchar_t NPC_MODEL_PATH[] = L"Assets/M06_Mutant_Cyborg_Package/txt_dx/M06_Mutant_Idle_LOD0"; // NPC 모델 경로
 inline constexpr wchar_t NPC_TEXTURE_PATH[] = L"Assets/M06_Mutant_Cyborg_Package/textures/M06_BaseColor";    // NPC 모델 텍스쳐
 inline constexpr float NPC_VISUAL_MOVE_SPEED_MPS = 8.0F;
-inline constexpr float NPC_HEALTH_BAR_HEIGHT_OFFSET_M = 2.0F;
-inline constexpr float NPC_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M = 0.9F; // 몸통 중간 높이, 가려짐 판단 기준
+inline constexpr float CHARACTER_HEALTH_BAR_HEIGHT_OFFSET_M = 2.0F;
+inline constexpr float CHARACTER_HEALTH_BAR_VISIBILITY_HEIGHT_OFFSET_M = 0.9F; // 몸통 중간 높이, 가려짐 판단 기준
 inline const DirectX::XMFLOAT4 HOUSE_MODEL_BASE_COLOR_LINEAR = {1.0F, 1.0F, 1.0F, 1.0F};
 inline constexpr wchar_t HOUSE_TEXTURE_PATH[] = L"Assets/LunarKit/textures/L02_BaseColor";
 // 상자 모델·충돌 경로는 Shared/Items/ItemBoxSettings.h(ItemBoxAssetSettings)에 있음.

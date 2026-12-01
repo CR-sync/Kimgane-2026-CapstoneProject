@@ -1,5 +1,7 @@
 #pragma once
 
+#include "HealthBarTween.h"
+
 namespace Kimgane::Client
 {
 struct PlayerHitFeedbackView
@@ -18,9 +20,7 @@ public:
     [[nodiscard]] PlayerHitFeedbackView GetView() const noexcept;
 
 private:
-    float mFromHpRatio = 0.0F;
-    float mFromGhostRatio = 0.0F;
-    float mTargetHpRatio = 0.0F;
-    float mRemainingSec = 0.0F;
+    HealthBarTween mHealthBar;
+    float mVignetteRemainingSec = 0.0F;
 };
 } // namespace Kimgane::Client

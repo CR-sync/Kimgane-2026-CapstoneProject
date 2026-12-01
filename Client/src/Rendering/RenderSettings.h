@@ -29,7 +29,8 @@ inline constexpr float HEALTH_BAR_FULL_SIZE_DISTANCE_M = 5.0F;
 inline constexpr float HEALTH_BAR_MAX_VISIBLE_DISTANCE_M = 30.0F;
 inline constexpr float HEALTH_BAR_MIN_SCALE = 0.4F;
 inline const DirectX::XMFLOAT4 HEALTH_BAR_BACKGROUND_COLOR = {0.12F, 0.02F, 0.02F, 0.85F};
-inline const DirectX::XMFLOAT4 HEALTH_BAR_FILL_COLOR = {0.05F, 0.85F, 0.15F, 1.0F};
+inline const DirectX::XMFLOAT4 HEALTH_BAR_FILL_COLOR = {0.9F, 0.1F, 0.13F, 1.0F};
+inline const DirectX::XMFLOAT4 HEALTH_BAR_GHOST_COLOR = {1.0F, 0.5F, 0.49F, 0.92F};
 
 inline constexpr unsigned int MAX_DAMAGE_NUMBER_COUNT = 64;
 inline constexpr float DAMAGE_NUMBER_LIFETIME_SEC = 1.1F;
@@ -43,6 +44,12 @@ inline constexpr float DAMAGE_NUMBER_HEIGHT_PX = 52.0F;
 inline constexpr float DAMAGE_NUMBER_FONT_SIZE_DIP = 30.0F;
 inline constexpr float DAMAGE_NUMBER_SHADOW_OFFSET_PX = 2.0F;
 inline const DirectX::XMFLOAT4 DAMAGE_NUMBER_COLOR = {1.0F, 0.85F, 0.25F, 1.0F};
+inline constexpr float HEADSHOT_NUMBER_WIDTH_PX = 260.0F;
+inline constexpr float HEADSHOT_NUMBER_HEIGHT_PX = 66.0F;
+inline constexpr float HEADSHOT_NUMBER_FONT_SIZE_DIP = 38.0F;
+inline constexpr float HEADSHOT_NUMBER_POP_SIZE_DIP = 10.0F;
+inline constexpr float HEADSHOT_NUMBER_POP_DURATION_SEC = 0.15F;
+inline const DirectX::XMFLOAT4 HEADSHOT_NUMBER_COLOR = {1.0F, 0.39F, 0.12F, 1.0F};
 
 // 화면 HUD 글자(QueueUiText) 그림자 거리. HUD 글자는 데미지 숫자보다 작아서 그림자도 짧게 둠.
 inline constexpr float UI_TEXT_SHADOW_OFFSET_PX = 1.5F;

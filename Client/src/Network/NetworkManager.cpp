@@ -635,7 +635,7 @@ namespace Kimgane::Client
                 return;
             it->second.mMaxHp = message.maxHp;
             it->second.mCurrentHp = message.currentHp;
-            if (message.damage > 0 && it->second.mType == ObjectType::Npc)
+            if (message.damage > 0 && message.targetId != mMyPlayerId && IsCharacter(it->second.mType))
             {
                 // 같은 수신 버퍼의 REMOVE가 상태를 지워도 마지막 피격 위치와 데미지는 보존합니다.
                 const auto& target = it->second;

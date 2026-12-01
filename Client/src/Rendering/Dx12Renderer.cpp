@@ -1197,7 +1197,7 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
     for (const WorldHealthBarView& view : healthBars)
     {
         const WorldHealthBar* healthBar = view.healthBar;
-        if (healthBar == nullptr)
+        if (healthBar == nullptr || !healthBar->HasHealth())
         {
             continue;
         }
@@ -1233,7 +1233,9 @@ void Dx12Renderer::QueueHealthBarCommands(const Scene& scene)
 
         HealthBarDrawCommand command = {};
         command.centerPx = anchorPx;
-        command.hpRatio = healthBar->GetHpRatio();
+        const auto ratios = healthBar->GetRatios();
+        command.hpRatio = ratios.hp;
+        command.ghostRatio = ratios.ghost;
         command.sizeScale = ComputeHealthBarSizeScale(distanceM);
         mHealthBarDrawCommands.push_back(command);
     }
@@ -1262,8 +1264,11 @@ void Dx12Renderer::QueueDamageNumberCommands(const Scene& scene)
         // 위치만 월드에서 투영하고 글자 크기는 픽셀 기준으로 유지해 거리/카메라 회전에도 읽히게 합니다.
         TextDrawCommand command = {};
         command.text = number->GetText();
-        const float halfWidthPx = RenderSettings::DAMAGE_NUMBER_WIDTH_PX * 0.5F;
-        const float halfHeightPx = RenderSettings::DAMAGE_NUMBER_HEIGHT_PX * 0.5F;
+        const bool headshot = number->GetKind() == DamageNumberKind::Headshot;
+        const float halfWidthPx = (headshot ? RenderSettings::HEADSHOT_NUMBER_WIDTH_PX
+                                          : RenderSettings::DAMAGE_NUMBER_WIDTH_PX) * 0.5F;
+        const float halfHeightPx = (headshot ? RenderSettings::HEADSHOT_NUMBER_HEIGHT_PX
+                                           : RenderSettings::DAMAGE_NUMBER_HEIGHT_PX) * 0.5F;
         command.rectPx = {anchorPx.x - halfWidthPx, anchorPx.y - halfHeightPx,
                           anchorPx.x + halfWidthPx, anchorPx.y + halfHeightPx};
         if (command.rectPx.z <= 0.0F || command.rectPx.w <= 0.0F ||
@@ -1281,6 +1286,14 @@ void Dx12Renderer::QueueDamageNumberCommands(const Scene& scene)
 
         command.fontSizeDip = RenderSettings::DAMAGE_NUMBER_FONT_SIZE_DIP;
         command.colorLinear = RenderSettings::DAMAGE_NUMBER_COLOR;
+        if (headshot)
+        {
+            const float pop = 1.0F - std::clamp(number->GetElapsedTimeSec() /
+                                                  RenderSettings::HEADSHOT_NUMBER_POP_DURATION_SEC, 0.0F, 1.0F);
+            command.fontSizeDip = RenderSettings::HEADSHOT_NUMBER_FONT_SIZE_DIP +
+                                  std::round(pop * RenderSettings::HEADSHOT_NUMBER_POP_SIZE_DIP);
+            command.colorLinear = RenderSettings::HEADSHOT_NUMBER_COLOR;
+        }
         command.colorLinear.w *= number->GetOpacity();
         command.drawShadow = true;
         command.shadowOffsetPx = RenderSettings::DAMAGE_NUMBER_SHADOW_OFFSET_PX;
@@ -1518,6 +1531,9 @@ void Dx12Renderer::DrawHealthBars()
                                                      &backgroundBrush));
     ComPtr<ID2D1SolidColorBrush> fillBrush;
     ThrowIfFailed(mD2dContext->CreateSolidColorBrush(ToD2DColor(RenderSettings::HEALTH_BAR_FILL_COLOR), &fillBrush));
+    ComPtr<ID2D1SolidColorBrush> ghostBrush;
+    ThrowIfFailed(mD2dContext->CreateSolidColorBrush(ToD2DColor(RenderSettings::HEALTH_BAR_GHOST_COLOR),
+                                                     &ghostBrush));
 
     for (const HealthBarDrawCommand& command : mHealthBarDrawCommands)
     {
@@ -1530,6 +1546,14 @@ void Dx12Renderer::DrawHealthBars()
                                                        command.centerPx.x + halfWidthPx,
                                                        command.centerPx.y + halfHeightPx);
         mD2dContext->FillRectangle(backgroundRect, backgroundBrush.Get());
+
+        if (command.ghostRatio > command.hpRatio)
+        {
+            const auto ghostRect = D2D1::RectF(backgroundRect.left + widthPx * command.hpRatio,
+                                              backgroundRect.top, backgroundRect.left + widthPx * command.ghostRatio,
+                                              backgroundRect.bottom);
+            mD2dContext->FillRectangle(ghostRect, ghostBrush.Get());
+        }
 
         if (command.hpRatio > 0.0F)
         {

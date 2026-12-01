@@ -139,6 +139,7 @@ private:
     {
         DirectX::XMFLOAT2 centerPx = {};
         float hpRatio = 0.0F;
+        float ghostRatio = 0.0F;
         float sizeScale = 1.0F; // 거리 LOD 배율 (1 = 최대 크기)
     };
 
